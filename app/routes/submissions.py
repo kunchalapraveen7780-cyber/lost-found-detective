@@ -1,5 +1,6 @@
 """Validate and process multipart lost and found submissions."""
 
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import PurePath
 from typing import Annotated
@@ -101,6 +102,8 @@ def _submit(
     limit_requests(request, "submission_peer", settings.submission_rate_limit)
     if user is not None:
         limit_requests(request, "submission_account", settings.submission_rate_limit, user)
+    if occurred_at > datetime.now(UTC):
+        raise HTTPException(422, "Choose a date and time in the past.")
     data, image_type = validate_image(image, settings.max_image_bytes, settings.max_image_pixels)
     if (latitude is None) != (longitude is None):
         raise HTTPException(422, "Provide both latitude and longitude.")

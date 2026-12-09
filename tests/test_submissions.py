@@ -170,3 +170,15 @@ def test_rate_limited_upload_and_generic_server_error(
         assert blocked.status_code == 429
         assert blocked.headers["Retry-After"] == str(settings.rate_window_seconds)
     gemini_call.assert_called_once()
+
+@pytest.mark.parametrize("kind", ["lost", "found"])
+def test_future_timestamp_is_rejected(
+    client: TestClient, gemini_call: MagicMock, image_bytes: Callable[[str], bytes], kind: str,
+) -> None:
+    """A report can only describe an event that has already happened."""
+    response = client.post(
+        f"/{kind}", data={**FORM, "occurred_at": "2999-01-01T00:00:00Z"},
+        files={"image": ("item.png", image_bytes("PNG"), "image/png")},
+    )
+    assert response.status_code == 422
+    gemini_call.assert_not_called()

@@ -113,6 +113,10 @@ function reportPage() {
     clearErrors(form);
     result.replaceChildren();
     const issues = formIssues(form);
+    const occurredAt = byId("occurred_at");
+    if (new Date(occurredAt.value).getTime() > Date.now()) {
+      issues.push([occurredAt, "Choose a date and time in the past."]);
+    }
     const selected = byId("image").files[0];
     if (selected?.size > Number(form.dataset.maxImageBytes)) {
       issues.push([byId("image"), "Choose an image up to " + form.dataset.imageLimit + "."]);
