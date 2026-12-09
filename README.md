@@ -70,12 +70,12 @@ flowchart LR
 
 | Service | Implementation entry point |
 | --- | --- |
-| Gemini | `app/agents/intake.py` — `IntakeAgent._generate` |
-| Maps JavaScript API | `app/web/static/maps.js` — `initPicker` and `comparisonMap` |
-| Google Calendar | `app/agents/handover.py` — `calendar_url` builds a prefilled event link |
-| Gmail SMTP (optional) | `app/agents/notification.py` — `SMTPChannel.deliver` |
+| Gemini | `app/agents/intake.py` â€” `IntakeAgent._generate` |
+| Maps JavaScript API | `app/web/static/maps.js` â€” `initPicker` and `comparisonMap` |
+| Google Calendar | `app/agents/handover.py` â€” `calendar_url` builds a prefilled event link |
+| Gmail SMTP (optional) | `app/agents/notification.py` â€” `SMTPChannel.deliver` |
 | Cloud Run | `Dockerfile` starts `app.main:app`; deployment command in `docs/DEPLOY.md` |
-| Secret Manager | `docs/DEPLOY.md` binds secret versions at deploy time; `app/config.py` — `Settings` reads the injected environment |
+| Secret Manager | `docs/DEPLOY.md` binds secret versions at deploy time; `app/config.py` â€” `Settings` reads the injected environment |
 
 Vercel stores SQLite under its temporary directory. Reports and tab credentials can become unavailable when a different instance handles the next request. For durable recovery, deploy persistent shared storage.
 
