@@ -27,6 +27,9 @@ def test_page_landmarks(client: TestClient, path: str) -> None:
     assert 'data-maps-key=""' in html
     for field_id in re.findall(r'<(?:input|textarea|select) [^>]*\bid="([^"]+)"', html):
         assert f'<label for="{field_id}">' in html
+    for described in re.findall(r'aria-describedby="([^"]+)"', html):
+        for hint_id in described.split():
+            assert f'id="{hint_id}"' in html
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
 
 
@@ -68,3 +71,13 @@ def test_security_headers(client: TestClient, path: str) -> None:
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
     assert "Referrer-Policy" in response.headers
     assert "Access-Control-Allow-Origin" not in response.headers
+
+
+def test_frontend_never_parses_strings_as_html() -> None:
+    """Keep user data on the textContent path so stored payloads render as text."""
+    from app.routes.web import WEB_ROOT
+
+    for script in (WEB_ROOT / "static").glob("*.js"):
+        source = script.read_text(encoding="utf-8")
+        for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+            assert sink not in source, f"{script.name} uses {sink}"
