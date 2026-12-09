@@ -172,7 +172,8 @@ async function fillInbox(pickupOnly = false) {
         handover_scheduled: "/pickup?id=",
         item_returned: "/pickup?id=",
       }[notice.event];
-      row.append(link(notice.message, targetPath + segment(notice.reference_id)));
+      if (targetPath) row.append(link(notice.message, targetPath + segment(notice.reference_id)));
+      else row.textContent = notice.message;
       list.append(row);
     }
     target.replaceChildren(list);

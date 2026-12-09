@@ -13,8 +13,9 @@ from app.config import Settings
 from app.db import SQLiteItemRepository
 from app.models import utc_now
 
-Event = Literal["match_found", "verification_passed", "handover_scheduled", "item_returned"]
+Event = Literal["match_found", "finder_match", "verification_passed", "handover_scheduled", "item_returned"]
 MESSAGES: dict[Event, str] = {
+    "finder_match": "Your found item has a possible match. The claimant can now verify ownership.",
     "match_found": "A possible match is ready to review.",
     "verification_passed": "Ownership was verified for a match.",
     "handover_scheduled": "A pickup time and location have been scheduled.",

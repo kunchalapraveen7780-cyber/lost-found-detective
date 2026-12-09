@@ -122,6 +122,8 @@ def test_new_found_item_matches_in_background(
     assert client.get(path).status_code == 401
     other = found.json()["identity"]["token"]
     assert client.get(path, headers={"Authorization": f"Bearer {other}"}).status_code == 404
+    finder_inbox = client.get("/notifications", headers={"Authorization": f"Bearer {other}"})
+    assert [notice["event"] for notice in finder_inbox.json()] == ["finder_match"]
     owner = lost.json()["identity"]["token"]
     result = client.get(path, headers={"Authorization": f"Bearer {owner}"})
     assert result.status_code == 200

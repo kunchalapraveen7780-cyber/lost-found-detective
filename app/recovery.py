@@ -22,6 +22,9 @@ class RecoveryWorkflow:
     def matched(self, match: Match) -> None:
         """Tell the report owner that a candidate is ready for review."""
         lost = self.orchestrator.repository.metadata(match.lost_report_id)
+        found = self.orchestrator.repository.metadata(match.found_item_id)
+        if found and found.owner_id and (not lost or found.owner_id != lost.owner_id):
+            self._notify("finder_match", match.id, found.id, {found.owner_id})
         if lost and lost.owner_id:
             self._notify("match_found", match.id, match.lost_report_id, {lost.owner_id})
 
