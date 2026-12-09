@@ -131,6 +131,7 @@ class IntakeReceipt(BaseModel):
     received_at: AwareDatetime
     details: PublicItemDetails
     identity: Identity | None = None
+    analysis: Literal["full", "description-only"] = "full"
 
 
 class Identity(BaseModel):

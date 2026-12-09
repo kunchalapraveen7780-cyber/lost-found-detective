@@ -33,9 +33,19 @@ def _provider_reason(error: errors.APIError) -> str:
 class GeminiError(Exception):
     """The provider did not return usable structured output."""
 
-    def __init__(self, message: str, *, reason: str | None = None) -> None:
+    def __init__(self, message: str, *, reason: str | None = None, transient: bool = False) -> None:
         super().__init__(message)
         self.reason = reason
+        self.transient = transient
+
+
+def _is_transient(error: Exception) -> bool:
+    """Treat network failures, rate limits, and provider 5xx replies as retryable."""
+    if isinstance(error, RequestError):
+        return True
+    if isinstance(error, errors.APIError):
+        return error.code == 429 or (isinstance(error.code, int) and error.code >= 500)
+    return False
 
 
 @cache
@@ -95,4 +105,6 @@ def generate_json[T: BaseModel](
             exc.code if isinstance(exc, errors.APIError) else None,
             reason,
         )
-        raise GeminiError("Gemini did not return usable structured output.", reason=reason) from exc
+        raise GeminiError(
+            "Gemini did not return usable structured output.", reason=reason, transient=_is_transient(exc)
+        ) from exc

@@ -20,7 +20,7 @@ from fastapi import (
 from PIL import Image
 from pydantic import AwareDatetime
 
-from app.agents.intake import IntakeAgent, IntakeError
+from app.agents.intake import IntakeAgent, IntakeError, fallback_analysis
 from app.agents.privacy import public_copy
 from app.config import DEFAULT_MAX_IMAGE_BYTES, DEFAULT_MAX_IMAGE_PIXELS
 from app.db import ItemRepository
@@ -113,12 +113,17 @@ def _submit(
         raise HTTPException(503, "Image analysis is unavailable. Try again later.")
     item_id = uuid4()
     orchestrator: Orchestrator = request.app.state.orchestrator
-    try:
-        with orchestrator.step("intake", item_id):
+    with orchestrator.step("intake", item_id) as outcome:
+        try:
             details = agent.analyze(data, image_type, description)
-    except IntakeError as exc:
-        headers = {"X-Analysis-Reason": exc.reason} if exc.reason else None
-        raise HTTPException(502, "Image analysis failed. Try again later.", headers=headers) from exc
+        except IntakeError as exc:
+            # Keep the report: matching still works on the description, and found
+            # photos stay withheld because no sensitive regions were verified.
+            details = fallback_analysis(description)
+            outcome.degraded = True
+            if exc.reason:
+                response.headers["X-Analysis-Reason"] = exc.reason
+            response.headers["X-Analysis-Mode"] = "description-only"
 
     repository: ItemRepository = request.app.state.repository
     identity = issue_identity(repository) if user is None else None
@@ -143,6 +148,7 @@ def _submit(
     return IntakeReceipt(
         id=record.id, kind=record.kind, received_at=record.received_at,
         details=details.public_details(), identity=identity,
+        analysis="description-only" if outcome.degraded else "full",
     )
 
 

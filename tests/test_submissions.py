@@ -125,21 +125,28 @@ def test_invalid_form_field(
     gemini_call.assert_not_called()
 
 
-def test_provider_failure_does_not_save(
+def test_provider_failure_saves_description_only_report(
     client: TestClient,
     settings: Settings,
     gemini_call: MagicMock,
     image_bytes: Callable[[str], bytes],
 ) -> None:
-    """Return a generic upstream error without saving a partial submission."""
+    """Keep the report with text-derived details and log a sanitized degraded step."""
     gemini_call.side_effect = ServerError(503, {"error": {"message": "provider internals"}})
     response = client.post(
         "/found", data=FORM, files={"image": ("wallet.png", image_bytes("PNG"), "image/png")}
     )
-    assert response.status_code == 502
-    assert response.json() == {"detail": "Image analysis failed. Try again later."}
+    assert response.status_code == 201
+    body = response.json()
+    assert body["analysis"] == "description-only"
+    assert body["details"]["category"] == "wallet"
+    assert "provider internals" not in response.text
+    assert gemini_call.call_count == 3
     with closing(sqlite3.connect(settings.database_path)) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM submissions").fetchone() == (0,)
+        assert connection.execute("SELECT COUNT(*) FROM submissions").fetchone() == (1,)
+    log = client.get(f"/activity/{body['id']}")
+    assert "Intake degraded" in log.text
+    assert "provider internals" not in log.text
 
 
 def test_missing_key(

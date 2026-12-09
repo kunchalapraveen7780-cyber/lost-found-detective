@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from time import perf_counter
 from uuid import UUID
 
@@ -18,6 +19,18 @@ SUMMARIES = {
 }
 
 
+DEGRADED = {
+    "intake": "Intake degraded: photo analysis unavailable, description-only details used.",
+}
+
+
+@dataclass
+class StepOutcome:
+    """Let a step mark itself degraded with a fixed, evidence-free summary."""
+
+    degraded: bool = False
+
+
 class Orchestrator:
     """Coordinate intake and the background steps following persistence."""
 
@@ -28,14 +41,17 @@ class Orchestrator:
         self.match = match
 
     @contextmanager
-    def step(self, agent: str, item_id: UUID) -> Iterator[None]:
+    def step(self, agent: str, item_id: UUID) -> Iterator[StepOutcome]:
         """Record a step using fixed summaries regardless of the evidence."""
         started = perf_counter()
         input_summary, output_summary = SUMMARIES[agent]
         status = "failed"
+        outcome = StepOutcome()
         try:
-            yield
+            yield outcome
             status = "completed"
+            if outcome.degraded:
+                output_summary = DEGRADED[agent]
         finally:
             self.repository.record_run(
                 AgentRun(
