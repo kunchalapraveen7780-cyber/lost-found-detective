@@ -150,3 +150,35 @@ def test_pickup_hash_expiry_and_recovery(
     }
     assert code not in notices.text
     assert code not in client.get("/activity").text
+
+
+def test_transient_judge_failure_is_retried(
+    client: TestClient, claim: tuple[Match, dict[str, str], dict[str, str]], gemini_call: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Retry 429 and 5xx replies for questions and judgment instead of failing the claim."""
+    from google.genai.errors import APIError
+
+    monkeypatch.setattr("app.agents.gemini.sleep", lambda _delay: None)
+    match, owner, _ = claim
+    path = f"/matches/{match.id}/verify"
+    busy = APIError(429, {"error": {"message": "busy", "code": 429}})
+    down = APIError(503, {"error": {"message": "down", "code": 503}})
+    gemini_call.side_effect = [busy, reply({"topics": ["inside", "marking", "repair"]}), down, reply({"passed": True})]
+    assert client.post(f"{path}/start", headers=owner).status_code == 200
+    answered = client.post(f"{path}/answer", headers=owner, json=ANSWERS)
+    assert answered.json() == {"passed": True, "message": "Ownership verified."}
+    assert gemini_call.call_count == 4
+
+
+def test_permanent_judge_failure_is_not_retried(
+    client: TestClient, claim: tuple[Match, dict[str, str], dict[str, str]], gemini_call: MagicMock,
+) -> None:
+    """A rejected request fails once with the generic message."""
+    from google.genai.errors import APIError
+
+    match, owner, _ = claim
+    gemini_call.side_effect = APIError(400, {"error": {"message": "bad", "code": 400}})
+    response = client.post(f"/matches/{match.id}/verify/start", headers=owner)
+    assert response.status_code == 502
+    assert gemini_call.call_count == 1

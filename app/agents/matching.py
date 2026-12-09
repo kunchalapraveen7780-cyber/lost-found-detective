@@ -14,7 +14,7 @@ from google.genai import types
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
-from app.agents.gemini import GeminiError, generate_json
+from app.agents.gemini import GeminiError, generate_json, with_retries
 from app.agents.privacy import public_copy
 from app.config import Settings
 from app.db import ItemRepository
@@ -167,7 +167,10 @@ class MatchingAgent:
                 cached.append((candidate, Ranking.model_validate_json(value)))
         if not pending:
             return cached
-        batch = generate_json(self.client, model, RankingBatch, self._evidence(pending), RANKING_INSTRUCTION)
+        evidence = self._evidence(pending)
+        batch = with_retries(
+            lambda: generate_json(self.client, model, RankingBatch, evidence, RANKING_INSTRUCTION)
+        )
         by_pair = {rank.pair: rank for rank in batch.rankings}
         if len(batch.rankings) != len(pending) or set(by_pair) != set(range(len(pending))):
             raise GeminiError("Ranking batch did not cover the shortlisted pairs.")

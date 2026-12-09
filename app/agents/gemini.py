@@ -1,7 +1,9 @@
 """Share schema validation and provider error translation across agents."""
 
+from collections.abc import Callable
 from functools import cache
 from logging import getLogger
+from time import sleep
 
 from google import genai
 from google.genai import errors, types
@@ -9,6 +11,7 @@ from httpx import RequestError
 from pydantic import BaseModel, ValidationError
 
 logger = getLogger(__name__)
+RETRY_DELAYS = (0.5, 1.5)
 
 
 def _provider_reason(error: errors.APIError) -> str:
@@ -108,3 +111,18 @@ def generate_json[T: BaseModel](
         raise GeminiError(
             "Gemini did not return usable structured output.", reason=reason, transient=_is_transient(exc)
         ) from exc
+
+
+def with_retries[T](
+    call: Callable[[], T], delays: tuple[float, ...] = RETRY_DELAYS, pause: Callable[[float], None] = sleep,
+) -> T:
+    """Retry timeouts, rate limits, and provider 5xx replies with a short backoff."""
+    for attempt, delay in enumerate((*delays, None), start=1):
+        try:
+            return call()
+        except GeminiError as exc:
+            if not exc.transient or delay is None:
+                raise
+            logger.info("Retrying transient Gemini failure (attempt %d)", attempt)
+            pause(delay)
+    raise AssertionError("unreachable")  # pragma: no cover

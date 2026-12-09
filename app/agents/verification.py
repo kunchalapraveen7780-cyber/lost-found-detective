@@ -9,7 +9,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agents.gemini import GeminiError, generate_json
+from app.agents.gemini import GeminiError, generate_json, with_retries
 from app.config import Settings
 from app.models import Match
 from app.verification_store import VerificationStore
@@ -70,10 +70,10 @@ class VerificationAgent:
             cached = self.store.questions(match.id, user)
             if cached is not None:
                 return cached
-            output = generate_json(
+            output = with_retries(lambda: generate_json(
                 self.client, self.settings.gemini_model, QuestionPlan,
                 [types.Part.from_text(text=json.dumps({"evidence": clues}))], QUESTION_PROMPT,
-            )
+            ))
             if len(set(output.topics)) != len(output.topics):
                 raise GeminiError("Question topics must be distinct.")
             questions = [QUESTIONS[topic] for topic in output.topics]
@@ -89,14 +89,13 @@ class VerificationAgent:
             return None
         passed = None
         try:
-            output = generate_json(
-                self.client, self.settings.gemini_model, Judgment,
-                [types.Part.from_text(text=json.dumps({
-                    "evidence": clues,
-                    "claim": list(zip(questions, answers, strict=True)),
-                }))],
-                JUDGMENT_PROMPT,
-            )
+            contents = [types.Part.from_text(text=json.dumps({
+                "evidence": clues,
+                "claim": list(zip(questions, answers, strict=True)),
+            }))]
+            output = with_retries(lambda: generate_json(
+                self.client, self.settings.gemini_model, Judgment, contents, JUDGMENT_PROMPT,
+            ))
             passed = output.passed
         finally:
             saved = self.store.finish(match.id, user, attempt, maximum, passed)
