@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
 from sqlite3 import Error as SQLiteError
 
+import libsql
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -31,6 +32,7 @@ from app.routes.submissions import router
 from app.routes.verification import router as verification_router
 from app.routes.web import assets
 from app.routes.web import router as web_router
+from app.shared_db import SharedConnection
 from app.startup_demo import seed_demo
 from app.verification_store import VerificationStore
 
@@ -45,7 +47,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         uploads = settings.uploads_path if settings.uploads_path is not None else settings.database_path.parent / "uploads"
         for folder in (uploads / "private", uploads / "public"):
             folder.mkdir(parents=True, exist_ok=True)
-        application.state.repository = SQLiteItemRepository(settings.database_path)
+        def shared_connection() -> SharedConnection:
+            assert settings.turso_database_url and settings.turso_auth_token
+            return SharedConnection(libsql.connect(
+                settings.turso_database_url, auth_token=settings.turso_auth_token.get_secret_value(),
+            ))
+
+        application.state.repository = SQLiteItemRepository(
+            settings.database_path, shared_connection if settings.turso_database_url else None,
+        )
         application.state.matches = MatchStore(application.state.repository)
         application.state.verifications = VerificationStore(application.state.repository)
         application.state.orchestrator = Orchestrator(application.state.repository)
@@ -115,8 +125,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             with closing(request.app.state.repository.connect()) as connection:
                 connection.execute("SELECT 1 FROM submissions LIMIT 1").fetchone()
-        except SQLiteError as exc:
+        except (SQLiteError, libsql.Error) as exc:
             raise HTTPException(503, "Database is not ready.") from exc
+        if settings.turso_database_url:
+            return {"status": "ok", "storage": "shared-libsql"}
         return {"status": "ok"}
 
     @application.exception_handler(Exception)

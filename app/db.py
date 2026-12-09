@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import closing
 from datetime import UTC
 from pathlib import Path
@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from app.models import AgentRun, IntakeResult, Submission
+from app.shared_db import SharedConnection
 
 SUBMISSION_ADAPTER = TypeAdapter(Submission)
 
@@ -67,7 +68,8 @@ class ItemRepository(Protocol):
 class SQLiteItemRepository:
     """Store submissions and images in a local SQLite database."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, shared: Callable[[], SharedConnection] | None = None) -> None:
+        self._shared = shared
         self._path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as connection, connection:
@@ -115,10 +117,13 @@ class SQLiteItemRepository:
                 """
             )
 
-    def connect(self) -> sqlite3.Connection:
+    def connect(self) -> sqlite3.Connection | SharedConnection:
         """Open a connection for one repository operation."""
-        connection = sqlite3.connect(self._path)
-        connection.row_factory = sqlite3.Row
+        if self._shared:
+            connection = self._shared()
+        else:
+            connection = sqlite3.connect(self._path)
+            connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
@@ -150,7 +155,7 @@ class SQLiteItemRepository:
 
     @staticmethod
     def _write_submission(
-        connection: sqlite3.Connection, record: Submission, image: bytes, public_image: bytes | None,
+        connection: sqlite3.Connection | SharedConnection, record: Submission, image: bytes, public_image: bytes | None,
     ) -> None:
         """Write a record and its optional public derivative."""
         connection.execute(
@@ -171,8 +176,7 @@ class SQLiteItemRepository:
             ).fetchone()
         if row is None:
             return None
-        record_json, image = row
-        return SUBMISSION_ADAPTER.validate_json(record_json), image
+        return SUBMISSION_ADAPTER.validate_json(row["record_json"]), row["image"]
 
     def metadata(self, item_id: UUID) -> Submission | None:
         """Retrieve report metadata without loading its original image."""
@@ -189,7 +193,7 @@ class SQLiteItemRepository:
                 "SELECT record_json FROM submissions WHERE id IN (SELECT value FROM json_each(?))",
                 (json.dumps([str(item_id) for item_id in ids]),),
             )
-            records = (SUBMISSION_ADAPTER.validate_json(row[0]) for row in rows)
+            records = (SUBMISSION_ADAPTER.validate_json(row["record_json"]) for row in rows)
             return {record.id: record for record in records}
 
     def owned_reports(self, owner: UUID, limit: int) -> list[Submission]:

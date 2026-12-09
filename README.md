@@ -77,7 +77,7 @@ flowchart LR
 | Cloud Run | `Dockerfile` starts `app.main:app`; deployment command in `docs/DEPLOY.md` |
 | Secret Manager | `docs/DEPLOY.md` binds secret versions at deploy time; `app/config.py` — `Settings` reads the injected environment |
 
-Vercel stores SQLite under its temporary directory. Reports and tab credentials can become unavailable when a different instance handles the next request. For durable recovery, deploy persistent shared storage.
+For shared storage on Vercel, create a Turso libSQL database. In the project’s Production environment set `TURSO_DATABASE_URL` (libsql:// hostname), `TURSO_AUTH_TOKEN` (read/write), and `HANDOVER_OTP_SECRET` (a stable random secret of at least 32 characters). Redeploy. Check `/health` for `"storage":"shared-libsql"`. Every instance reads and writes the same primary database, including session digests, photos, notifications and pickup records. Start a new browser session after switching databases. Reports in an earlier instance’s temporary SQLite file are not migrated. Without Turso the demo uses instance-local SQLite.
 
 ## Tests and demo
 

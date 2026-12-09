@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_ms: int = Field(default=30_000, ge=1_000, le=90_000)
     database_path: Path = Field(default_factory=default_database_path)
+    turso_database_url: str | None = Field(default=None, pattern=r"^libsql://[A-Za-z0-9.-]+/?$")
+    turso_auth_token: SecretStr | None = None
     uploads_path: Path | None = None
     seed_on_start: bool = True
     activity_limit: int = Field(default=50, ge=1, le=200)
@@ -77,6 +79,10 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def nonzero_matching_weights(self) -> "Settings":
         """Require at least one score component to have weight."""
+        if bool(self.turso_database_url) != bool(self.turso_auth_token):
+            raise ValueError("Configure both Turso settings together.")
+        if self.turso_database_url and not self.handover_otp_secret:
+            raise ValueError("Shared storage requires a stable HANDOVER_OTP_SECRET.")
         if not (self.match_similarity_weight + self.match_time_weight + self.match_distance_weight):
             raise ValueError("Matching weights must sum to more than zero.")
         if self.verification_review_seconds * 1000 <= self.gemini_timeout_ms:
