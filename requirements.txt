@@ -9,3 +9,4 @@ Pillow>=12.1,<13
 pytest>=9,<10
 httpx>=0.28,<1
 httpx2>=2,<3
+ruff>=0.14,<1

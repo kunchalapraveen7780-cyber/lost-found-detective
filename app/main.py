@@ -13,6 +13,8 @@ from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from app.agents.intake import IntakeAgent
 from app.config import Settings
 from app.db import SQLiteItemRepository
+from app.orchestrator import Orchestrator
+from app.routes.activity import router as activity_router
 from app.routes.submissions import MAX_IMAGE_BYTES, router
 
 
@@ -24,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         """Initialize storage and release the Gemini client on shutdown."""
         application.state.repository = SQLiteItemRepository(settings.database_path)
+        application.state.orchestrator = Orchestrator(application.state.repository)
         configured_key = settings.gemini_api_key
         key = configured_key.get_secret_value().strip() if configured_key else ""
         application.state.intake_agent = None
@@ -37,9 +40,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
 
     application = FastAPI(title="Lost & Found Detective", lifespan=lifespan)
+    application.state.settings = settings
     # Leave room for the form fields and multipart framing around the image.
     application.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_IMAGE_BYTES + 64 * 1024)
     application.include_router(router)
+    application.include_router(activity_router)
+
+    @application.exception_handler(Exception)
+    async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
+        """Return a generic response for unexpected failures."""
+        return JSONResponse(status_code=500, content={"detail": "Something went wrong. Try again later."})
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:

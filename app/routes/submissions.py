@@ -3,14 +3,32 @@
 from io import BytesIO
 from pathlib import PurePath
 from typing import Annotated
+from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from PIL import Image
 from pydantic import AwareDatetime
 
 from app.agents.intake import IntakeAgent, IntakeError
 from app.db import ItemRepository
-from app.models import Description, FoundItem, ImageType, IntakeReceipt, Location, LostReport
+from app.models import (
+    Description,
+    FoundItem,
+    ImageType,
+    IntakeReceipt,
+    Location,
+    LostReport,
+)
+from app.orchestrator import Orchestrator
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
@@ -58,6 +76,7 @@ def validate_image(upload: UploadFile) -> tuple[bytes, ImageType]:
 def _submit(
     record_type: type[LostReport] | type[FoundItem],
     request: Request,
+    background: BackgroundTasks,
     description: Description,
     location: Location,
     occurred_at: AwareDatetime,
@@ -68,12 +87,16 @@ def _submit(
     agent: IntakeAgent | None = request.app.state.intake_agent
     if agent is None:
         raise HTTPException(503, "Image analysis is unavailable. Try again later.")
+    item_id = uuid4()
+    orchestrator: Orchestrator = request.app.state.orchestrator
     try:
-        details = agent.analyze(data, image_type, description)
+        with orchestrator.step("intake", item_id):
+            details = agent.analyze(data, image_type, description)
     except IntakeError as exc:
         raise HTTPException(502, "Image analysis failed. Try again later.") from exc
 
     record = record_type(
+        id=item_id,
         description=description,
         location=location,
         occurred_at=occurred_at,
@@ -82,6 +105,7 @@ def _submit(
     )
     repository: ItemRepository = request.app.state.repository
     repository.save(record, data)
+    background.add_task(orchestrator.process, record.id)
     return IntakeReceipt(
         id=record.id, kind=record.kind, received_at=record.received_at, details=details
     )
@@ -90,22 +114,24 @@ def _submit(
 @router.post("/lost", status_code=status.HTTP_201_CREATED)
 def report_lost(
     request: Request,
+    background: BackgroundTasks,
     description: DescriptionField,
     location: LocationField,
     occurred_at: TimestampField,
     image: ImageField,
 ) -> IntakeReceipt:
     """Submit a report for an item you lost."""
-    return _submit(LostReport, request, description, location, occurred_at, image)
+    return _submit(LostReport, request, background, description, location, occurred_at, image)
 
 
 @router.post("/found", status_code=status.HTTP_201_CREATED)
 def report_found(
     request: Request,
+    background: BackgroundTasks,
     description: DescriptionField,
     location: LocationField,
     occurred_at: TimestampField,
     image: ImageField,
 ) -> IntakeReceipt:
     """Submit a report for an item you found."""
-    return _submit(FoundItem, request, description, location, occurred_at, image)
+    return _submit(FoundItem, request, background, description, location, occurred_at, image)

@@ -33,14 +33,12 @@ def test_agent_rejects_invalid_structured_output(gemini_call: MagicMock, text: s
     gemini_call.return_value = types.GenerateContentResponse(
         candidates=[types.Candidate(content=types.Content(parts=[types.Part(text=text)]))]
     )
-    with genai.Client(api_key="test-key", vertexai=False) as client:
-        with pytest.raises(IntakeError):
-            IntakeAgent(client, "test-model").analyze(b"image", "image/png", "Blue wallet")
+    with genai.Client(api_key="test-key", vertexai=False) as client, pytest.raises(IntakeError):
+        IntakeAgent(client, "test-model").analyze(b"image", "image/png", "Blue wallet")
 
 
 def test_agent_handles_timeout(gemini_call: MagicMock) -> None:
     """Translate a network timeout to the agent's error type."""
     gemini_call.side_effect = ReadTimeout("timed out")
-    with genai.Client(api_key="test-key", vertexai=False) as client:
-        with pytest.raises(IntakeError):
-            IntakeAgent(client, "test-model").analyze(b"image", "image/png", "Blue wallet")
+    with genai.Client(api_key="test-key", vertexai=False) as client, pytest.raises(IntakeError):
+        IntakeAgent(client, "test-model").analyze(b"image", "image/png", "Blue wallet")

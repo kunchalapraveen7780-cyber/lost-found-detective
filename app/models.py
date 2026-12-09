@@ -1,6 +1,6 @@
 """Validated records, Gemini output, and public API responses."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -14,7 +14,7 @@ ImageType = Literal["image/jpeg", "image/png"]
 
 def utc_now() -> datetime:
     """Return the current timezone-aware UTC timestamp."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class PublicItemDetails(BaseModel):
@@ -86,3 +86,15 @@ class VerificationSession(BaseModel):
     match_id: UUID
     status: Literal["pending", "verified", "rejected"] = "pending"
     created_at: AwareDatetime = Field(default_factory=utc_now)
+
+
+class AgentRun(BaseModel):
+    """Public activity metadata for a workflow step."""
+
+    agent: str
+    item_id: UUID
+    status: Literal["completed", "failed", "skipped"]
+    input_summary: str
+    output_summary: str
+    duration_ms: int = Field(ge=0)
+    timestamp: AwareDatetime = Field(default_factory=utc_now)
