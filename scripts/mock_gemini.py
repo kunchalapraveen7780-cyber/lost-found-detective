@@ -6,7 +6,7 @@ from typing import Any
 
 from google.genai import types
 
-from scripts.scenarios import PRIVATE_SEPARATOR
+from app.demo_cases import PRIVATE_SEPARATOR
 
 WORDS = re.compile(r"[a-z0-9]+")
 COMMON_WORDS = {"a", "an", "and", "in", "is", "the", "with", "under", "inside", "near"}

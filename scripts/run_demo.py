@@ -2,8 +2,8 @@
 
 import json
 
+from app.demo_cases import FAKE_ANSWERS, SEEDS
 from scripts.evaluate import claim_cycle, result
-from scripts.scenarios import FAKE_ANSWERS, SEEDS
 from scripts.seed import OUTPUT, output_path, seed, session
 
 

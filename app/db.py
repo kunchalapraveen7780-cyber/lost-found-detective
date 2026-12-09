@@ -1,6 +1,7 @@
 """Repository contract and local SQLite implementation."""
 
 import sqlite3
+from collections.abc import Iterable
 from contextlib import closing
 from datetime import UTC
 from pathlib import Path
@@ -119,15 +120,7 @@ class SQLiteItemRepository:
     def save(self, record: Submission, image: bytes, public_image: bytes | None = None) -> None:
         """Commit one submission and its image in a single transaction."""
         with closing(self.connect()) as connection, connection:
-            connection.execute(
-                "INSERT INTO submissions (id, record_json, image) VALUES (?, ?, ?)",
-                (str(record.id), record.model_dump_json(), image),
-            )
-            if public_image is not None:
-                connection.execute(
-                    "INSERT INTO public_images (item_id, image) VALUES (?, ?)",
-                    (str(record.id), public_image),
-                )
+            self._write_submission(connection, record, image, public_image)
             if record.position is not None:
                 connection.execute(
                     "INSERT INTO matching_index (id, category, kind, event_time) VALUES (?, ?, ?, ?)",
@@ -138,6 +131,32 @@ class SQLiteItemRepository:
                         record.occurred_at.astimezone(UTC).isoformat(timespec="microseconds"),
                     ),
                 )
+
+    def seed_samples(
+        self, marker: UUID, samples: Iterable[tuple[Submission, bytes, bytes | None]],
+    ) -> None:
+        """Install the demo set in one transaction, outside the live matching index."""
+        with closing(self.connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute("SELECT 1 FROM submissions WHERE id = ?", (str(marker),)).fetchone():
+                return
+            for record, image, preview in samples:
+                self._write_submission(connection, record, image, preview)
+
+    @staticmethod
+    def _write_submission(
+        connection: sqlite3.Connection, record: Submission, image: bytes, public_image: bytes | None,
+    ) -> None:
+        """Write a record and its optional public derivative."""
+        connection.execute(
+            "INSERT INTO submissions (id, record_json, image) VALUES (?, ?, ?)",
+            (str(record.id), record.model_dump_json(), image),
+        )
+        if public_image is not None:
+            connection.execute(
+                "INSERT INTO public_images (item_id, image) VALUES (?, ?)",
+                (str(record.id), public_image),
+            )
 
     def get(self, item_id: UUID) -> tuple[Submission, bytes] | None:
         """Read a submission and rehydrate its Pydantic record."""

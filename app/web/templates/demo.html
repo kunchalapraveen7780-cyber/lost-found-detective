@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Sample Matches</h1>
+<p class="lead">Explore synthetic lost and found reports. These examples show how descriptions, distance, and time help explain a match.</p>
+{% if samples %}
+  <div class="layout">
+    {% for sample in samples %}
+      <article class="panel match-card">
+        <img src="/found/{{ sample.found_id }}/image" alt="Synthetic {{ sample.category }} in the found report" loading="lazy">
+        <div>
+          <h2>{{ sample.category | title }}</h2>
+          <p>{{ sample.description }}</p>
+          <dl>
+            <dt>Reported lost</dt><dd>{{ sample.lost_location }}</dd>
+            <dt>Found</dt><dd>{{ sample.found_location }}</dd>
+            <dt>Time and distance</dt>
+            <dd>{{ "%.1f" | format(sample.hours_apart) }} hours later, {{ "%.2f" | format(sample.distance_km) }} km away</dd>
+          </dl>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <p>Startup sample data is disabled.</p>
+{% endif %}
+{% endblock %}

@@ -53,6 +53,7 @@ def settings(tmp_path: Path) -> Settings:
         gemini_api_key=SecretStr("test-key"),
         gemini_model="test-model",
         database_path=tmp_path / "test.sqlite3",
+        seed_on_start=False,
     )
 
 

@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel
 from starlette.staticfiles import StaticFiles
 
 from app.security import authenticate
+from app.startup_demo import sample_matches
 
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
 templates = Jinja2Templates(directory=WEB_ROOT / "templates")
@@ -17,6 +18,7 @@ assets = StaticFiles(directory=WEB_ROOT / "static")
 router = APIRouter(include_in_schema=False)
 PAGES = {
     "/": ("home", "Find what went missing"),
+    "/demo": ("demo", "Sample Matches"),
     "/report/lost": ("report", "Report Lost"),
     "/report/found": ("report", "Report Found"),
     "/my-matches": ("matches", "My Matches"),
@@ -64,7 +66,12 @@ def render_page(request: Request) -> Response:
             "map_lon": settings.maps_center_longitude,
             "max_image_bytes": settings.max_image_bytes,
             "image_limit": f"{settings.max_image_bytes / (1024 * 1024):g} MiB",
-            "navigation": [(url, label) for url, (_, label) in PAGES.items() if url != "/"],
+            "demo_enabled": settings.seed_on_start,
+            "samples": sample_matches(request.app.state.repository) if page == "demo" and settings.seed_on_start else [],
+            "navigation": [
+                (url, label) for url, (_, label) in PAGES.items()
+                if url != "/" and (url != "/demo" or settings.seed_on_start)
+            ],
         },
     )
     response.headers["Content-Security-Policy"] = (

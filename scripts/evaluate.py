@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from scripts.scenarios import FAKE_ANSWERS, SEEDS, TRUTH
+from app.demo_cases import FAKE_ANSWERS, SEEDS, TRUTH
 from scripts.seed import OUTPUT, SeedReceipt, output_path, seed, session
 
 

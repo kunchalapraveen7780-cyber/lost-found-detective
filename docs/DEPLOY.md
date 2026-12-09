@@ -45,11 +45,12 @@ gcloud run deploy lost-found-detective \
 
 detective_url="$(gcloud run services describe lost-found-detective \
   --region="$detective_region" --format='value(status.url)')"
-curl -fsS "$detective_url/openapi.json" >/dev/null
+curl -fsS "$detective_url/health"
+printf '\n'
 printf 'Service URL: %s\n' "$detective_url"
 ```
 
-Cloud Run supplies `PORT` and the image starts Uvicorn on that port. The single-instance limit keeps this demo on one SQLite database, and instance-based CPU allocation allows the background matcher to work after an HTTP response. Cloud Run stores the writable filesystem in instance memory and clears it when the instance stops. Reports, photos, sessions, deliveries, and queues are tied to that instance. [Container contract](https://docs.cloud.google.com/run/docs/container-contract) · [Deployment flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
+Cloud Run supplies `PORT` and the non-root container starts Uvicorn on that port. The single-instance limit keeps this demo on one SQLite database, and instance-based CPU allocation allows the background matcher to work after an HTTP response. Cloud Run stores the writable filesystem in instance memory and clears it when the instance stops. Each fresh instance automatically regenerates the synthetic sample gallery. Reports, photos, sessions, deliveries, and queues are tied to the instance. [Container contract](https://docs.cloud.google.com/run/docs/container-contract) · [Deployment flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
 
 ## Enable Maps
 

@@ -1,9 +1,10 @@
 """FastAPI entry point and application lifecycle."""
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
+from sqlite3 import Error as SQLiteError
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from google import genai
@@ -29,6 +30,7 @@ from app.routes.submissions import router
 from app.routes.verification import router as verification_router
 from app.routes.web import assets
 from app.routes.web import router as web_router
+from app.startup_demo import seed_demo
 from app.verification_store import VerificationStore
 
 
@@ -39,6 +41,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         """Initialize storage and release the Gemini client on shutdown."""
+        uploads = settings.uploads_path if settings.uploads_path is not None else settings.database_path.parent / "uploads"
+        for folder in (uploads / "private", uploads / "public"):
+            folder.mkdir(parents=True, exist_ok=True)
         application.state.repository = SQLiteItemRepository(settings.database_path)
         application.state.matches = MatchStore(application.state.repository)
         application.state.verifications = VerificationStore(application.state.repository)
@@ -50,6 +55,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             application.state.orchestrator, application.state.handover,
             NotificationAgent(application.state.notifications, SMTPChannel(settings)),
         )
+        if settings.seed_on_start:
+            seed_demo(application.state.repository)
         configured_key = settings.gemini_api_key
         key = configured_key.get_secret_value().strip() if configured_key else ""
         application.state.intake_agent = None
@@ -87,6 +94,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(recovery_router)
     application.include_router(web_router)
     application.mount("/assets", assets, name="assets")
+
+    @application.get("/health")
+    def health(request: Request) -> dict[str, str]:
+        """Report whether the database is ready without calling external services."""
+        try:
+            with closing(request.app.state.repository.connect()) as connection:
+                connection.execute("SELECT 1 FROM submissions LIMIT 1").fetchone()
+        except SQLiteError as exc:
+            raise HTTPException(503, "Database is not ready.") from exc
+        return {"status": "ok"}
 
     @application.exception_handler(Exception)
     async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:

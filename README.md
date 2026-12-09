@@ -4,15 +4,17 @@ Lost property reports are hard to compare across incomplete descriptions, simila
 
 ## Local setup
 
-Use Python 3.12 or later. Copy [.env.example](.env.example) to `.env` and set `GEMINI_API_KEY` for real submissions. Set `MAPS_BROWSER_KEY` to enable the map picker. With the key omitted, the browser accepts latitude and longitude directly. [Google AI Studio API keys](https://aistudio.google.com/api-keys) · [Maps key restrictions](https://developers.google.com/maps/api-security-best-practices)
+Use Python 3.12 or later. The sample gallery works on a fresh checkout. For real submissions, copy [.env.example](.env.example) to `.env` and set `GEMINI_API_KEY`. Set `MAPS_BROWSER_KEY` to enable the map picker. With the Maps key omitted, the browser accepts latitude and longitude directly. [Google AI Studio API keys](https://aistudio.google.com/api-keys) · [Maps key restrictions](https://developers.google.com/maps/api-security-best-practices)
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 Open the browser UI and submit a report. Keep that tab open for its matches and pickup. For a two-party walkthrough, use a separate browser profile or private window for the finder. The first report in each session creates a local account and returns its bearer credential once. The browser keeps that credential in tab-scoped session storage. API clients can also create an account with `POST /identity` and send the credential in `Authorization: Bearer <token>`. [Local app](http://127.0.0.1:8000/) · [OpenAPI docs](http://127.0.0.1:8000/docs)
+
+Startup creates the SQLite database and the `private` and `public` upload directories under `UPLOADS_PATH`, or under `uploads/` next to the database by default. SQLite stores the submitted images. With `SEED_ON_START=true` (the default), startup installs 24 synthetic reports and generates their images locally. Sample records are excluded from live candidate matching. Set `SEED_ON_START=false` to disable the sample gallery and future startup seeding. `GET /health` checks database readiness. [Sample matches](http://127.0.0.1:8000/demo)
 
 ## How the requirements map to the code
 

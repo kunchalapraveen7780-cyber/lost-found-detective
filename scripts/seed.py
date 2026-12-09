@@ -14,9 +14,9 @@ from google.genai.models import Models
 from pydantic import SecretStr
 
 from app.config import Settings
+from app.demo_cases import SEEDS
 from app.main import create_app
 from scripts.mock_gemini import generate_content
-from scripts.scenarios import SEEDS
 
 OUTPUT = Path("demo_output")
 
@@ -39,7 +39,7 @@ def session(database: Path, live: bool = False) -> Iterator[TestClient]:
     """Run an isolated application lifecycle with mock Gemini unless requested."""
     if database.exists():
         raise FileExistsError("Choose a fresh database path for a demo run.")
-    settings = Settings(database_path=database, smtp_recipients={})
+    settings = Settings(database_path=database, smtp_recipients={}, seed_on_start=False)
     if live and not settings.gemini_api_key:
         raise RuntimeError("Set GEMINI_API_KEY in .env to run live Gemini evaluation.")
     if not live:

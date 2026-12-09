@@ -1,4 +1,4 @@
-"""Synthetic item reports with separate ground truth for evaluation."""
+"""Synthetic item reports shared by the startup demo and evaluation."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta

@@ -16,7 +16,10 @@
       <li><strong>Verify ownership</strong><span>Describe details only the owner would know.</span></li>
       <li><strong>Collect your item</strong><span>Use a one-time code at the scheduled pickup.</span></li>
     </ol>
-    <a href="/my-matches">View my matches</a>
+    <div class="actions">
+      {% if demo_enabled %}<a href="/demo">Explore sample matches</a>{% endif %}
+      <a href="/my-matches">View my matches</a>
+    </div>
   </aside>
 </div>
 {% endblock %}

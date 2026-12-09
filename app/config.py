@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_ms: int = Field(default=30_000, ge=1_000, le=90_000)
     database_path: Path = Path("data/detective.sqlite3")
+    uploads_path: Path | None = None
+    seed_on_start: bool = True
     activity_limit: int = Field(default=50, ge=1, le=200)
     max_image_bytes: int = Field(default=DEFAULT_MAX_IMAGE_BYTES, ge=1024, le=DEFAULT_MAX_IMAGE_BYTES)
     max_image_pixels: int = Field(default=DEFAULT_MAX_IMAGE_PIXELS, ge=1, le=DEFAULT_MAX_IMAGE_PIXELS)
