@@ -23,6 +23,7 @@ def test_page_landmarks(client: TestClient, path: str) -> None:
         assert f"<{tag}" in html
     assert html.count("<h1>") == 1
     assert 'href="#content"' in html
+    assert "Built by Kunchala Praveen Kumar" in html
     assert 'data-maps-key=""' in html
     for field_id in re.findall(r'<(?:input|textarea|select) [^>]*\bid="([^"]+)"', html):
         assert f'<label for="{field_id}">' in html
