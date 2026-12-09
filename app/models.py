@@ -19,6 +19,9 @@ Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 Location = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
 ItemDetail = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ImageType = Literal["image/jpeg", "image/png"]
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
+UnitScore = Annotated[float, Field(ge=0, le=1)]
 
 
 def utc_now() -> datetime:
@@ -74,6 +77,14 @@ class ItemRecord(BaseModel):
     image_type: ImageType
     details: IntakeResult
     owner_id: UUID | None = None
+    position: Position | None = None
+
+
+class Position(BaseModel):
+    """Geographic coordinates used for distance filtering."""
+
+    latitude: Latitude
+    longitude: Longitude
 
 
 class LostReport(ItemRecord):
@@ -109,12 +120,31 @@ class Identity(BaseModel):
 
 
 class Match(BaseModel):
-    """A candidate pairing for a future matching agent."""
+    """A saved candidate pairing with an explainable score."""
 
     id: UUID = Field(default_factory=uuid4)
     lost_report_id: UUID
     found_item_id: UUID
-    score: float = Field(ge=0, le=1)
+    score: UnitScore
+    breakdown: MatchBreakdown | None = None
+    explanation: str = ""
+
+
+class MatchBreakdown(BaseModel):
+    """Public inputs used to compute the final score."""
+
+    similarity: UnitScore
+    time: UnitScore
+    distance: UnitScore
+    hours_apart: float = Field(ge=0)
+    distance_km: float = Field(ge=0)
+
+
+class MatchView(Match):
+    """Match details restricted to the lost report's owner."""
+
+    lost_position: Position
+    found_position: Position
 
 
 class VerificationSession(BaseModel):

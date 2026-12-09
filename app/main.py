@@ -11,11 +11,14 @@ from google.genai.types import HttpOptions
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from app.agents.intake import IntakeAgent
+from app.agents.matching import MatchingAgent
 from app.config import Settings
 from app.db import SQLiteItemRepository
+from app.match_store import MatchStore
 from app.orchestrator import Orchestrator
 from app.routes.activity import router as activity_router
 from app.routes.images import router as image_router
+from app.routes.matches import router as match_router
 from app.routes.submissions import MAX_IMAGE_BYTES, router
 
 
@@ -27,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         """Initialize storage and release the Gemini client on shutdown."""
         application.state.repository = SQLiteItemRepository(settings.database_path)
+        application.state.matches = MatchStore(application.state.repository)
         application.state.orchestrator = Orchestrator(application.state.repository)
         configured_key = settings.gemini_api_key
         key = configured_key.get_secret_value().strip() if configured_key else ""
@@ -37,7 +41,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with genai.Client(
             api_key=key, vertexai=False, http_options=HttpOptions(timeout=30_000)
         ) as client:
-            application.state.intake_agent = IntakeAgent(client, settings.gemini_model)
+            application.state.intake_agent = IntakeAgent(
+                client, settings.gemini_model, application.state.repository
+            )
+            matching = MatchingAgent(client, settings, application.state.repository, application.state.matches)
+            application.state.orchestrator.match = matching.run
             yield
 
     application = FastAPI(title="Lost & Found Detective", lifespan=lifespan)
@@ -47,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(router)
     application.include_router(activity_router)
     application.include_router(image_router)
+    application.include_router(match_router)
 
     @application.exception_handler(Exception)
     async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:

@@ -2,13 +2,14 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import UTC
 from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
 from pydantic import TypeAdapter
 
-from app.models import AgentRun, Submission
+from app.models import AgentRun, IntakeResult, Submission
 
 SUBMISSION_ADAPTER = TypeAdapter(Submission)
 
@@ -38,6 +39,14 @@ class ItemRepository(Protocol):
 
     def identity(self, token_digest: str) -> UUID | None:
         """Look up the account for a bearer credential digest."""
+        ...
+
+    def intake_cache(self, key: str) -> IntakeResult | None:
+        """Read an immutable intake result by its evidence digest."""
+        ...
+
+    def save_intake_cache(self, key: str, result: IntakeResult) -> None:
+        """Cache a validated intake response."""
         ...
 
     def record_run(self, run: AgentRun) -> None:
@@ -82,6 +91,19 @@ class SQLiteItemRepository:
                     user_id TEXT PRIMARY KEY,
                     token_digest TEXT NOT NULL UNIQUE
                 );
+                CREATE TABLE IF NOT EXISTS matching_index (
+                    id TEXT PRIMARY KEY REFERENCES submissions(id),
+                    category TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    event_time TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE INDEX IF NOT EXISTS candidate_filter
+                    ON matching_index(kind, category, active, event_time);
+                CREATE TABLE IF NOT EXISTS intake_cache (
+                    key TEXT PRIMARY KEY,
+                    result TEXT NOT NULL
+                );
                 """
             )
 
@@ -103,6 +125,16 @@ class SQLiteItemRepository:
                 connection.execute(
                     "INSERT INTO public_images (item_id, image) VALUES (?, ?)",
                     (str(record.id), public_image),
+                )
+            if record.position is not None:
+                connection.execute(
+                    "INSERT INTO matching_index (id, category, kind, event_time) VALUES (?, ?, ?, ?)",
+                    (
+                        str(record.id),
+                        record.details.category.casefold(),
+                        record.kind,
+                        record.occurred_at.astimezone(UTC).isoformat(timespec="microseconds"),
+                    ),
                 )
 
     def get(self, item_id: UUID) -> tuple[Submission, bytes] | None:
@@ -147,6 +179,20 @@ class SQLiteItemRepository:
                 "SELECT user_id FROM identities WHERE token_digest = ?", (token_digest,)
             ).fetchone()
         return UUID(row["user_id"]) if row else None
+
+    def intake_cache(self, key: str) -> IntakeResult | None:
+        """Read a previously validated intake response."""
+        with closing(self.connect()) as connection:
+            row = connection.execute("SELECT result FROM intake_cache WHERE key = ?", (key,)).fetchone()
+        return IntakeResult.model_validate_json(row["result"]) if row else None
+
+    def save_intake_cache(self, key: str, result: IntakeResult) -> None:
+        """Persist an intake response and avoid overwriting concurrent inserts."""
+        with closing(self.connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO intake_cache (key, result) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                (key, result.model_dump_json()),
+            )
 
     def record_run(self, run: AgentRun) -> None:
         """Append a workflow activity entry."""

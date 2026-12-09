@@ -27,8 +27,11 @@ from app.models import (
     FoundItem,
     ImageType,
     IntakeReceipt,
+    Latitude,
     Location,
+    Longitude,
     LostReport,
+    Position,
 )
 from app.orchestrator import Orchestrator
 from app.security import authenticate, issue_identity
@@ -45,6 +48,8 @@ DescriptionField = Annotated[Description, Form(description="Describe the item an
 LocationField = Annotated[Location, Form(description="Where the item was lost or found.")]
 TimestampField = Annotated[AwareDatetime, Form(description="Date and time of the event, with a timezone.")]
 ImageField = Annotated[UploadFile, File(description="A JPEG or PNG image up to 5 MB.")]
+LatitudeField = Annotated[Latitude | None, Form(description="Latitude of the event.")]
+LongitudeField = Annotated[Longitude | None, Form(description="Longitude of the event.")]
 
 router = APIRouter(tags=["Intake"])
 
@@ -85,9 +90,14 @@ def _submit(
     location: Location,
     occurred_at: AwareDatetime,
     image: UploadFile,
+    latitude: float | None,
+    longitude: float | None,
 ) -> IntakeReceipt:
     """Analyze and store one validated submission."""
     data, image_type = validate_image(image)
+    if (latitude is None) != (longitude is None):
+        raise HTTPException(422, "Provide both latitude and longitude.")
+    position = Position(latitude=latitude, longitude=longitude) if latitude is not None else None
     agent: IntakeAgent | None = request.app.state.intake_agent
     if agent is None:
         raise HTTPException(503, "Image analysis is unavailable. Try again later.")
@@ -112,6 +122,7 @@ def _submit(
         image_type=image_type,
         details=details,
         owner_id=identity.user_id if identity else user,
+        position=position,
     )
     public_image = None
     if record.kind == "found":
@@ -133,9 +144,14 @@ def report_lost(
     location: LocationField,
     occurred_at: TimestampField,
     image: ImageField,
+    latitude: LatitudeField = None,
+    longitude: LongitudeField = None,
 ) -> IntakeReceipt:
     """Submit a report for an item you lost."""
-    return _submit(LostReport, request, response, background, description, location, occurred_at, image)
+    return _submit(
+        LostReport, request, response, background, description, location, occurred_at,
+        image, latitude, longitude,
+    )
 
 
 @router.post("/found", status_code=status.HTTP_201_CREATED)
@@ -147,6 +163,11 @@ def report_found(
     location: LocationField,
     occurred_at: TimestampField,
     image: ImageField,
+    latitude: LatitudeField = None,
+    longitude: LongitudeField = None,
 ) -> IntakeReceipt:
     """Submit a report for an item you found."""
-    return _submit(FoundItem, request, response, background, description, location, occurred_at, image)
+    return _submit(
+        FoundItem, request, response, background, description, location, occurred_at,
+        image, latitude, longitude,
+    )

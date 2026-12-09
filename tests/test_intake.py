@@ -8,6 +8,8 @@ from google.genai import types
 from httpx import ReadTimeout
 
 from app.agents.intake import IntakeAgent, IntakeError
+from app.config import Settings
+from app.db import SQLiteItemRepository
 
 
 def test_agent_sends_image_description_and_schema(gemini_call: MagicMock) -> None:
@@ -42,3 +44,13 @@ def test_agent_handles_timeout(gemini_call: MagicMock) -> None:
     gemini_call.side_effect = ReadTimeout("timed out")
     with genai.Client(api_key="test-key", vertexai=False) as client, pytest.raises(IntakeError):
         IntakeAgent(client, "test-model").analyze(b"image", "image/png", "Blue wallet")
+
+
+def test_repeated_intake_uses_persisted_result(gemini_call: MagicMock, settings: Settings) -> None:
+    """Reuse identical evidence across new agent instances."""
+    repository = SQLiteItemRepository(settings.database_path)
+    with genai.Client(api_key="test-key", vertexai=False) as client:
+        first = IntakeAgent(client, "test-model", repository).analyze(b"image", "image/png", "Blue wallet")
+        second = IntakeAgent(client, "test-model", repository).analyze(b"image", "image/png", "Blue wallet")
+    assert first == second
+    gemini_call.assert_called_once()

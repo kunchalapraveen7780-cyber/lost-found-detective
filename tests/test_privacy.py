@@ -43,7 +43,10 @@ def test_public_copy_and_finder_only_original(client: TestClient, gemini_call: M
 
     details.pop("sensitive_regions")
     candidate.content.parts = [types.Part(text=json.dumps(details))]
-    withheld = client.post("/found", data=form, files={"image": ("wallet.png", upload, "image/png")})
+    withheld = client.post(
+        "/found", data={**form, "description": "Other wallet"},
+        files={"image": ("wallet.png", upload, "image/png")},
+    )
     preview = client.get(f"/found/{withheld.json()['id']}/image")
     assert preview.headers["X-Image-Status"] == "withheld"
     assert preview.content != upload

@@ -1,10 +1,15 @@
 """Extract structured item details from one image and description."""
 
-from google import genai
-from google.genai import errors, types
-from httpx import RequestError
-from pydantic import ValidationError
+import json
+from hashlib import sha256
+from threading import Lock
 
+from google import genai
+from google.genai import types
+
+from app.agents.gemini import GeminiError as IntakeError
+from app.agents.gemini import generate_json
+from app.db import ItemRepository
 from app.models import ImageType, IntakeResult
 
 SYSTEM_INSTRUCTION = (
@@ -20,38 +25,46 @@ SYSTEM_INSTRUCTION = (
     "Give normalized left, top, right, bottom in the displayed orientation. Use an empty list "
     "only when confident none are present; return null if any region is uncertain or unreadable."
 )
-RESULT_SCHEMA = IntakeResult.model_json_schema()
-
-
-class IntakeError(Exception):
-    """Gemini failed to return usable item details."""
+__all__ = ["IntakeAgent", "IntakeError"]
+PROMPT_VERSION = sha256(
+    (SYSTEM_INSTRUCTION + json.dumps(IntakeResult.model_json_schema(), sort_keys=True)).encode()
+).hexdigest()
 
 
 class IntakeAgent:
     """Run one Gemini request per validated submission."""
 
-    def __init__(self, client: genai.Client, model: str) -> None:
+    def __init__(self, client: genai.Client, model: str, repository: ItemRepository | None = None) -> None:
         self._client = client
         self._model = model
+        self._repository = repository
+        self._lock = Lock()
 
     def analyze(self, image: bytes, image_type: ImageType, description: str) -> IntakeResult:
         """Send the image and description to Gemini and validate its JSON."""
-        try:
-            response = self._client.models.generate_content(
-                model=self._model,
-                contents=[
-                    types.Part.from_bytes(data=image, mime_type=image_type),
-                    types.Part.from_text(text=description),
-                ],
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_json_schema=RESULT_SCHEMA,
-                ),
-            )
-            response_text = response.text
-            if not response_text:
-                raise IntakeError("Gemini returned no item details.")
-            return IntakeResult.model_validate_json(response_text)
-        except (errors.APIError, RequestError, ValidationError) as exc:
-            raise IntakeError("Gemini did not return usable item details.") from exc
+        if self._repository is None:
+            return self._generate(image, image_type, description)
+        header = json.dumps([PROMPT_VERSION, self._model, image_type, description]).encode()
+        digest = sha256(header)
+        digest.update(image)
+        key = digest.hexdigest()
+        with self._lock:
+            cached = self._repository.intake_cache(key)
+            if cached is not None:
+                return cached
+            result = self._generate(image, image_type, description)
+            self._repository.save_intake_cache(key, result)
+            return result
+
+    def _generate(self, image: bytes, image_type: ImageType, description: str) -> IntakeResult:
+        """Analyze evidence for a cache miss."""
+        return generate_json(
+            self._client,
+            self._model,
+            IntakeResult,
+            [
+                types.Part.from_bytes(data=image, mime_type=image_type),
+                types.Part.from_text(text=description),
+            ],
+            SYSTEM_INSTRUCTION,
+        )
