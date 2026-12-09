@@ -29,12 +29,15 @@
       <input type="text" id="location" name="location" maxlength="250" required>
     </div>
     <div class="map" id="picker-map" aria-label="Map for picking the report location" hidden></div>
-    <p class="help" id="map-status" aria-live="polite">Enter coordinates to include this report in distance-based matching.</p>
-    <fieldset class="coordinates">
-      <legend>Coordinates</legend>
-      <div><label for="latitude">Latitude</label><input type="number" id="latitude" name="latitude" min="-90" max="90" step="any" required></div>
-      <div><label for="longitude">Longitude</label><input type="number" id="longitude" name="longitude" min="-180" max="180" step="any" required></div>
-    </fieldset>
+    <p class="help" id="map-status" aria-live="polite">A college name, building, or room is enough to save the report. A map pin or coordinates also enable automatic matching by distance.</p>
+    <details>
+      <summary>Add coordinates manually (optional)</summary>
+      <fieldset class="coordinates">
+        <legend>Coordinates</legend>
+        <div><label for="latitude">Latitude</label><input type="number" id="latitude" name="latitude" min="-90" max="90" step="any"></div>
+        <div><label for="longitude">Longitude</label><input type="number" id="longitude" name="longitude" min="-180" max="180" step="any"></div>
+      </fieldset>
+    </details>
   </section>
   <div class="form-actions">
     <div id="form-errors" class="errors" role="alert"></div>

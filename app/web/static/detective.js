@@ -116,6 +116,9 @@ function reportPage() {
     }
     if (issues.length) return showErrors("", issues);
     const data = new FormData(form);
+    for (const field of ["latitude", "longitude"]) {
+      if (data.get(field) === "") data.delete(field);
+    }
     data.set("occurred_at", new Date(data.get("occurred_at")).toISOString());
     const button = form.querySelector("button[type=submit]");
     button.disabled = true;
