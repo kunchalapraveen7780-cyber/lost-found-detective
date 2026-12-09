@@ -40,8 +40,27 @@ class GeminiError(Exception):
 
 @cache
 def _schema(response_type: type[BaseModel]) -> dict:
-    """Build each response schema once."""
-    return response_type.model_json_schema()
+    """Send a simple JSON schema while Pydantic enforces the full model."""
+    schema = response_type.model_json_schema()
+    definitions = schema.get("$defs", {})
+
+    def simplify(node: dict) -> dict:
+        if "$ref" in node:
+            return simplify(definitions[node["$ref"].rsplit("/", 1)[-1]])
+        result = {key: node[key] for key in ("type", "enum", "required") if key in node}
+        if "const" in node:
+            result["enum"] = [node["const"]]
+        if "properties" in node:
+            result["properties"] = {
+                name: simplify(value) for name, value in node["properties"].items()
+            }
+        if "items" in node:
+            result["items"] = simplify(node["items"])
+        if "anyOf" in node:
+            result["anyOf"] = [simplify(choice) for choice in node["anyOf"]]
+        return result
+
+    return simplify(schema)
 
 
 def generate_json[T: BaseModel](
