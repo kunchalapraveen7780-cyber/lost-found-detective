@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
+from os import getenv
 from sqlite3 import Error as SQLiteError
 
 import libsql
@@ -129,6 +130,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(503, "Database is not ready.") from exc
         if settings.turso_database_url:
             return {"status": "ok", "storage": "shared-libsql"}
+        if getenv("VERCEL") == "1":
+            return {"status": "ok", "storage": "instance-local-sqlite"}
         return {"status": "ok"}
 
     @application.exception_handler(Exception)
