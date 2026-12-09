@@ -93,6 +93,35 @@ def test_upload_size_limit(client: TestClient, gemini_call: MagicMock, size: int
     files = {"image": ("wallet.png", b"0" * size, "image/png")}
     response = client.post("/lost", data=FORM, files=files)
     assert response.status_code == 413
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.json() == {"detail": "Photo must be 5 MB or smaller."}
+    gemini_call.assert_not_called()
+
+
+def test_oversized_body_without_length_gets_json_413(client: TestClient, gemini_call: MagicMock) -> None:
+    """Return JSON even when the body limit trips while streaming a chunked upload."""
+    def chunks():
+        for _ in range(8):
+            yield b"0" * (1024 * 1024)
+
+    response = client.post(
+        "/lost", content=chunks(), headers={"Content-Type": "multipart/form-data; boundary=x"}
+    )
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Photo must be 5 MB or smaller."}
+    gemini_call.assert_not_called()
+
+
+def test_declared_oversized_body_is_rejected_before_reading(
+    client: TestClient, gemini_call: MagicMock
+) -> None:
+    """Answer an oversized Content-Length immediately with JSON."""
+    response = client.post(
+        "/lost", content=b"0" * (7 * 1024 * 1024),
+        headers={"Content-Type": "multipart/form-data; boundary=x"},
+    )
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Photo must be 5 MB or smaller."}
     gemini_call.assert_not_called()
 
 

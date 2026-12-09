@@ -13,8 +13,9 @@
     </div>
     <div>
       <label for="image">Photo</label>
-      <input type="file" id="image" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required aria-describedby="image-help">
-      <p class="help" id="image-help">JPEG or PNG up to {{ image_limit }} with the item clearly visible.</p>
+      <input type="file" id="image" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required aria-describedby="image-help image-status">
+      <p class="help" id="image-help">JPEG or PNG, {{ image_limit }} or smaller, with the item clearly visible.</p>
+      <p class="field-error" id="image-status" aria-live="polite"></p>
     </div>
     <div>
       <label for="occurred_at">Date and time {{ kind }}</label>

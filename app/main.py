@@ -12,7 +12,6 @@ from fastapi.responses import JSONResponse
 from google import genai
 from google.genai.types import HttpOptions
 from starlette.middleware.base import RequestResponseEndpoint
-from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from app.agents.handover import HandoverAgent
 from app.agents.intake import IntakeAgent
@@ -22,6 +21,7 @@ from app.agents.verification import VerificationAgent
 from app.config import Settings
 from app.db import SQLiteItemRepository
 from app.handover_store import HandoverStore
+from app.limits import JSONBodyLimitMiddleware, photo_limit_message
 from app.match_store import MatchStore
 from app.orchestrator import Orchestrator
 from app.recovery import RecoveryWorkflow
@@ -96,7 +96,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = settings
     # Leave room for the form fields and multipart framing around the image.
     application.add_middleware(
-        RequestBodyLimitMiddleware, max_body_size=settings.max_image_bytes + settings.multipart_overhead_bytes,
+        JSONBodyLimitMiddleware, max_body_size=settings.max_image_bytes + settings.multipart_overhead_bytes,
+        message=photo_limit_message(settings.max_image_bytes),
     )
     application.include_router(router)
     application.include_router(activity_router)

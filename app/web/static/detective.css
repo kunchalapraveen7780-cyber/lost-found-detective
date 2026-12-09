@@ -176,3 +176,5 @@ th { background: var(--soft); }
   .coordinates, .match-card { grid-template-columns: minmax(0, 1fr); }
   .match-card img { max-width: 12rem; }
 }
+.field-error { color: var(--error); font-weight: 600; margin: .35rem 0 0; }
+.field-error:empty { display: none; }

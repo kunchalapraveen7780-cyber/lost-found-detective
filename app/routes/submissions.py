@@ -24,6 +24,7 @@ from app.agents.intake import IntakeAgent, IntakeError, fallback_analysis
 from app.agents.privacy import public_copy
 from app.config import DEFAULT_MAX_IMAGE_BYTES, DEFAULT_MAX_IMAGE_PIXELS
 from app.db import ItemRepository
+from app.limits import photo_limit_message
 from app.models import (
     Description,
     FoundItem,
@@ -60,10 +61,10 @@ def validate_image(
 ) -> tuple[bytes, ImageType]:
     """Check the file size, extension, declared type, and decoded image."""
     if upload.size is not None and upload.size > max_bytes:
-        raise HTTPException(413, "Image exceeds the upload limit.")
+        raise HTTPException(413, photo_limit_message(max_bytes))
     data = upload.file.read(max_bytes + 1)
     if len(data) > max_bytes:
-        raise HTTPException(413, "Image exceeds the upload limit.")
+        raise HTTPException(413, photo_limit_message(max_bytes))
 
     image_type = IMAGE_TYPES.get(PurePath(upload.filename or "").suffix.lower())
     if image_type is None or upload.content_type != image_type:

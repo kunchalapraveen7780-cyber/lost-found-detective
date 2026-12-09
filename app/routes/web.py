@@ -65,7 +65,7 @@ def render_page(request: Request) -> Response:
             "map_lat": settings.maps_center_latitude,
             "map_lon": settings.maps_center_longitude,
             "max_image_bytes": settings.max_image_bytes,
-            "image_limit": f"{settings.max_image_bytes / (1024 * 1024):g} MiB",
+            "image_limit": f"{settings.max_image_bytes / (1024 * 1024):g} MB",
             "demo_enabled": settings.seed_on_start,
             "samples": sample_matches(request.app.state.repository) if page == "demo" and settings.seed_on_start else [],
             "navigation": [

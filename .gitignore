@@ -27,3 +27,4 @@ seed_images/
 *.sqlite3-*
 demo_output/
 .ruff_cache/
+qa_screenshots/

@@ -5,6 +5,8 @@ const param = (name) => new URLSearchParams(window.location.search).get(name);
 const segment = (value) => encodeURIComponent(value);
 const localDate = (value) => new Date(value).toLocaleString();
 const tokenKey = "detective-browser-token";
+const photoLimitMessage = () =>
+  "Photo must be " + (document.getElementById("report-form")?.dataset.imageLimit ?? "5 MB") + " or smaller";
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -48,8 +50,8 @@ async function api(path, { method = "GET", form, json } = {}) {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    let message = response.status === 413 ? "The upload exceeds the size limit." : "Try again in a moment.";
-    if (typeof body?.detail === "string") message = body.detail;
+    let message = response.status === 413 ? photoLimitMessage() + "." : "Try again in a moment.";
+    if (typeof body?.detail === "string" && response.status !== 413) message = body.detail;
     if (response.status === 401 && headers.Authorization) {
       message = "This session is unavailable. Refresh once. If it still fails, use End browser session at the bottom of the page and create a new report.";
     }
@@ -108,6 +110,18 @@ function reportPage() {
   const result = byId("report-result");
   const kind = document.body.dataset.kind;
   void initPicker(byId("picker-map"), byId("latitude"), byId("longitude"), byId("map-status"));
+  const photo = byId("image");
+  const photoStatus = byId("image-status");
+  const photoTooLarge = () => (photo.files[0]?.size ?? 0) > Number(form.dataset.maxImageBytes);
+  photo.addEventListener("change", () => {
+    if (photoTooLarge()) {
+      photo.setAttribute("aria-invalid", "true");
+      photoStatus.textContent = photoLimitMessage() + ". Choose a smaller photo.";
+    } else {
+      photo.removeAttribute("aria-invalid");
+      photoStatus.textContent = "";
+    }
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearErrors(form);
@@ -117,9 +131,9 @@ function reportPage() {
     if (new Date(occurredAt.value).getTime() > Date.now()) {
       issues.push([occurredAt, "Choose a date and time in the past."]);
     }
-    const selected = byId("image").files[0];
-    if (selected?.size > Number(form.dataset.maxImageBytes)) {
-      issues.push([byId("image"), "Choose an image up to " + form.dataset.imageLimit + "."]);
+    if (photoTooLarge()) {
+      photoStatus.textContent = photoLimitMessage() + ". Choose a smaller photo.";
+      issues.push([photo, photoLimitMessage() + "."]);
     }
     if (issues.length) return showErrors("", issues);
     const data = new FormData(form);
@@ -135,6 +149,7 @@ function reportPage() {
       if (response.identity) sessionStorage.setItem(tokenKey, response.identity.token);
       showSession();
       form.reset();
+      photoStatus.textContent = "";
       byId("latitude").dispatchEvent(new Event("input"));
       result.textContent = data.has("latitude") && data.has("longitude")
         ? "Report saved. Matching runs in the background."
