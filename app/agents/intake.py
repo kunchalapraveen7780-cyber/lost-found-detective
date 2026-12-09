@@ -2,10 +2,12 @@
 
 import json
 from hashlib import sha256
+from io import BytesIO
 from threading import Lock
 
 from google import genai
 from google.genai import types
+from PIL import Image, ImageOps
 
 from app.agents.gemini import GeminiError as IntakeError
 from app.agents.gemini import generate_json
@@ -59,6 +61,13 @@ class IntakeAgent:
 
     def _generate(self, image: bytes, image_type: ImageType, description: str) -> IntakeResult:
         """Analyze evidence for a cache miss."""
+        if len(image) > 512 * 1024:
+            with Image.open(BytesIO(image)) as original:
+                preview = ImageOps.exif_transpose(original).convert("RGB")
+            preview.thumbnail((1600, 1600))
+            buffer = BytesIO()
+            preview.save(buffer, format="JPEG", quality=85)
+            image, image_type = buffer.getvalue(), "image/jpeg"
         return generate_json(
             self._client,
             self._model,

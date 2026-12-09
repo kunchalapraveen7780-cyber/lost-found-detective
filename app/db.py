@@ -1,5 +1,6 @@
 """Repository contract and local SQLite implementation."""
 
+import json
 import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
@@ -28,6 +29,10 @@ class ItemRepository(Protocol):
 
     def metadata(self, item_id: UUID) -> Submission | None:
         """Read item metadata without selecting its original image."""
+        ...
+
+    def metadata_many(self, ids: list[UUID]) -> dict[UUID, Submission]:
+        """Load report metadata by ID."""
         ...
 
     def public_image(self, item_id: UUID) -> bytes | None:
@@ -176,6 +181,16 @@ class SQLiteItemRepository:
                 "SELECT record_json FROM submissions WHERE id = ?", (str(item_id),)
             ).fetchone()
         return SUBMISSION_ADAPTER.validate_json(row["record_json"]) if row else None
+
+    def metadata_many(self, ids: list[UUID]) -> dict[UUID, Submission]:
+        """Load related report metadata in one parameterized query."""
+        with closing(self.connect()) as connection:
+            rows = connection.execute(
+                "SELECT record_json FROM submissions WHERE id IN (SELECT value FROM json_each(?))",
+                (json.dumps([str(item_id) for item_id in ids]),),
+            )
+            records = (SUBMISSION_ADAPTER.validate_json(row[0]) for row in rows)
+            return {record.id: record for record in records}
 
     def owned_reports(self, owner: UUID, limit: int) -> list[Submission]:
         """List a user's reports without selecting their original images."""

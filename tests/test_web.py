@@ -56,3 +56,14 @@ def test_my_reports_only_returns_own_records(
     (report,) = reports.json()
     assert report["id"] == submission.json()["id"]
     assert set(report) == {"id", "kind", "location", "occurred_at"}
+
+
+@pytest.mark.parametrize("path", ["/health", "/demo", "/my/reports", "/missing-page"])
+def test_security_headers(client: TestClient, path: str) -> None:
+    """Protect API, HTML and error responses against framing and MIME sniffing."""
+    response = client.get(path, headers={"Origin": "https://external.example"})
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+    assert "Referrer-Policy" in response.headers
+    assert "Access-Control-Allow-Origin" not in response.headers

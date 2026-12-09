@@ -21,8 +21,10 @@ def list_matches(request: Request, item_id: UUID) -> list[MatchView]:
     if report.position is None:
         return []
     views = []
-    for match in request.app.state.matches.for_lost(item_id):
-        found = repository.metadata(match.found_item_id)
+    matches = request.app.state.matches.for_lost(item_id)
+    records = repository.metadata_many([match.found_item_id for match in matches])
+    for match in matches:
+        found = records.get(match.found_item_id)
         if found and found.position:
             views.append(MatchView(
                 **match.model_dump(), lost_position=report.position, found_position=found.position,

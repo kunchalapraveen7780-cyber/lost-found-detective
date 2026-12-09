@@ -60,9 +60,10 @@ def seed_demo(repository: SQLiteItemRepository) -> None:
 def sample_matches(repository: ItemRepository) -> list[SampleMatch]:
     """Show only the curated demo pairs, never user-submitted records."""
     matches = []
+    records = repository.metadata_many([sample_id(key) for pair in TRUTH.items() for key in pair])
     for lost_key, found_key in TRUTH.items():
-        lost = repository.metadata(sample_id(lost_key))
-        found = repository.metadata(sample_id(found_key))
+        lost = records.get(sample_id(lost_key))
+        found = records.get(sample_id(found_key))
         if lost is not None and found is not None and lost.position and found.position:
             matches.append(SampleMatch(
                 found_id=found.id,

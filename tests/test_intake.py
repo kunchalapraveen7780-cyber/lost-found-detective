@@ -1,11 +1,13 @@
 """Unit tests for the Gemini handoff and response validation."""
 
+from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
 from google import genai
 from google.genai import types
 from httpx import ReadTimeout
+from PIL import Image
 
 from app.agents.intake import IntakeAgent, IntakeError
 from app.config import Settings
@@ -54,3 +56,16 @@ def test_repeated_intake_uses_persisted_result(gemini_call: MagicMock, settings:
         second = IntakeAgent(client, "test-model", repository).analyze(b"image", "image/png", "Blue wallet")
     assert first == second
     gemini_call.assert_called_once()
+
+
+def test_large_photo_is_resized_before_gemini(gemini_call: MagicMock) -> None:
+    """Bound the model input while preserving the photograph's proportions."""
+    data = BytesIO()
+    Image.new("RGB", (2200, 500), "blue").save(data, format="PNG", compress_level=0)
+    with genai.Client(api_key="test-key", vertexai=False) as client:
+        IntakeAgent(client, "test-model").analyze(data.getvalue(), "image/png", "Wallet")
+    photo = gemini_call.call_args.kwargs["contents"][0].inline_data
+    assert photo.mime_type == "image/jpeg"
+    with Image.open(BytesIO(photo.data)) as resized:
+        assert resized.width == 1600
+        assert resized.height == round(500 * 1600 / 2200)

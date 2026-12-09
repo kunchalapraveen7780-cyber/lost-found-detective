@@ -4,11 +4,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
 from sqlite3 import Error as SQLiteError
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from google import genai
 from google.genai.types import HttpOptions
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from app.agents.handover import HandoverAgent
@@ -94,6 +95,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(recovery_router)
     application.include_router(web_router)
     application.mount("/assets", assets, name="assets")
+
+    @application.middleware("http")
+    async def security_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Apply common browser protections to API and HTML responses."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.path not in {"/docs", "/redoc", "/docs/oauth2-redirect"}:
+            response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        if request.headers.get("Authorization"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @application.get("/health")
     def health(request: Request) -> dict[str, str]:
