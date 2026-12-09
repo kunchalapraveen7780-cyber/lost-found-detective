@@ -50,7 +50,20 @@ printf '\n'
 printf 'Service URL: %s\n' "$detective_url"
 ```
 
-Cloud Run supplies `PORT` and the non-root container starts Uvicorn on that port. The single-instance limit keeps this demo on one SQLite database, and instance-based CPU allocation allows the background matcher to work after an HTTP response. Cloud Run stores the writable filesystem in instance memory and clears it when the instance stops. Each fresh instance automatically regenerates the synthetic sample gallery. Reports, photos, sessions, deliveries, and queues are tied to the instance. [Container contract](https://docs.cloud.google.com/run/docs/container-contract) · [Deployment flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
+### Fallback: default compute service account
+
+If creating the custom service accounts is not permitted, grant the default compute service account access to both secrets and deploy without `--service-account` and `--build-service-account`:
+
+```bash
+detective_number="$(gcloud projects describe "$detective_project" --format='value(projectNumber)')"
+detective_runtime="${detective_number}-compute@developer.gserviceaccount.com"
+for detective_secret in detective-gemini-key detective-otp-key; do
+  gcloud secrets add-iam-policy-binding "$detective_secret"     --member="serviceAccount:$detective_runtime" --role=roles/secretmanager.secretAccessor
+done
+gcloud run deploy lost-found-detective --source=. --region="$detective_region" --port=8080   --allow-unauthenticated --min-instances=1 --max-instances=1 --concurrency=4 --memory=1Gi   --timeout=120s --no-cpu-throttling   --set-secrets=GEMINI_API_KEY=detective-gemini-key:latest,HANDOVER_OTP_SECRET=detective-otp-key:latest
+```
+
+Cloud Run supplies `PORT` and the non-root container starts Uvicorn on that port. The single-instance limit keeps this demo on one SQLite database, so every request sees the same accounts, reports and pickups. `--min-instances=1` keeps that instance warm so data and browser sessions survive idle periods; it is billed continuously, so drop it to 0 after judging. Instance-based CPU allocation allows the background matcher to work after an HTTP response. Cloud Run stores the writable filesystem in instance memory and clears it when the instance stops. Each fresh instance automatically regenerates the synthetic sample gallery. Reports, photos, sessions, deliveries, and queues are tied to the instance. [Container contract](https://docs.cloud.google.com/run/docs/container-contract) · [Deployment flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy)
 
 ## Enable Maps
 
