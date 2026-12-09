@@ -33,6 +33,10 @@ def _provider_reason(error: errors.APIError) -> str:
 class GeminiError(Exception):
     """The provider did not return usable structured output."""
 
+    def __init__(self, message: str, *, reason: str | None = None) -> None:
+        super().__init__(message)
+        self.reason = reason
+
 
 @cache
 def _schema(response_type: type[BaseModel]) -> dict:
@@ -64,11 +68,12 @@ def generate_json[T: BaseModel](
             raise GeminiError("Gemini returned an empty response.")
         return response_type.model_validate_json(response_text)
     except (errors.APIError, RequestError, ValidationError) as exc:
+        reason = _provider_reason(exc) if isinstance(exc, errors.APIError) else "LOCAL"
         logger.warning(
             "Gemini request failed for %s: error=%s status=%s reason=%s",
             response_type.__name__,
             type(exc).__name__,
             exc.code if isinstance(exc, errors.APIError) else None,
-            _provider_reason(exc) if isinstance(exc, errors.APIError) else "LOCAL",
+            reason,
         )
-        raise GeminiError("Gemini did not return usable structured output.") from exc
+        raise GeminiError("Gemini did not return usable structured output.", reason=reason) from exc

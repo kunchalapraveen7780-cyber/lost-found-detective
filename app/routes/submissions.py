@@ -114,7 +114,8 @@ def _submit(
         with orchestrator.step("intake", item_id):
             details = agent.analyze(data, image_type, description)
     except IntakeError as exc:
-        raise HTTPException(502, "Image analysis failed. Try again later.") from exc
+        headers = {"X-Analysis-Reason": exc.reason} if exc.reason else None
+        raise HTTPException(502, "Image analysis failed. Try again later.", headers=headers) from exc
 
     repository: ItemRepository = request.app.state.repository
     identity = issue_identity(repository) if user is None else None
