@@ -1,7 +1,7 @@
 # Lost & Found Detective
 
-**Live Cloud Run URL** — pending deployment  
-**Public GitHub URL** — pending publication
+- [Live Vercel demo](https://lost-found-detective-rho.vercel.app/)
+- [Public GitHub repository](https://github.com/kunchalapraveen7780-cyber/lost-found-detective)
 
 Lost property reports are hard to compare across incomplete descriptions, similar-looking items, and different locations. This app accepts reports with photos, finds and explains plausible matches, asks the claimant about private ownership details, and coordinates pickup with an expiring code.
 
