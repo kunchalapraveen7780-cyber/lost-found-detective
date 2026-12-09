@@ -1,7 +1,9 @@
 # Lost & Found Detective
 
+Author: Kunchala Praveen Kumar
+
 - [Live Vercel demo](https://lost-found-detective-rho.vercel.app/)
-- [Public GitHub repository](https://github.com/kunchalapraveen7780-cyber/lost-found-detective)
+- [Public GitHub repository](https://github.com/kunchalapraveen7780-cyber/lost-found-detective.git)
 
 Lost property reports are hard to compare across incomplete descriptions, similar-looking items, and different locations. This app accepts reports with photos, finds and explains plausible matches, asks the claimant about private ownership details, and coordinates pickup with an expiring code.
 
@@ -65,6 +67,17 @@ flowchart LR
 - **Google Calendar** opens a prefilled, user-confirmed pickup event with the reserved location and time. This flow uses a template link and requires no Calendar OAuth setup.
 - **Gmail SMTP** can mirror generic notifications when credentials and a recipient mapping are configured. The in-app inbox works independently.
 - **Cloud Run** can run the non-root container on its assigned port. [Deployment instructions](docs/DEPLOY.md)
+
+| Service | Implementation entry point |
+| --- | --- |
+| Gemini | `app/agents/intake.py` — `IntakeAgent._generate` |
+| Maps JavaScript API | `app/web/static/maps.js` — `initPicker` and `comparisonMap` |
+| Google Calendar | `app/agents/handover.py` — `calendar_url` builds a prefilled event link |
+| Gmail SMTP (optional) | `app/agents/notification.py` — `SMTPChannel.deliver` |
+| Cloud Run | `Dockerfile` starts `app.main:app`; deployment command in `docs/DEPLOY.md` |
+| Secret Manager | `docs/DEPLOY.md` binds secret versions at deploy time; `app/config.py` — `Settings` reads the injected environment |
+
+Vercel stores SQLite under its temporary directory. Reports and tab credentials can become unavailable when a different instance handles the next request. For durable recovery, deploy persistent shared storage.
 
 ## Tests and demo
 
