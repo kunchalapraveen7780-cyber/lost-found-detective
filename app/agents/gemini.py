@@ -10,6 +10,26 @@ from pydantic import BaseModel, ValidationError
 
 logger = getLogger(__name__)
 
+
+def _provider_reason(error: errors.APIError) -> str:
+    """Classify provider failures without logging the response body."""
+    payload = error.details.get("error", {})
+    reasons = {entry.get("reason") for entry in payload.get("details", []) if isinstance(entry, dict)}
+    for reason in ("API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "SERVICE_DISABLED", "BILLING_DISABLED"):
+        if reason in reasons:
+            return reason
+    message = (error.message or "").lower()
+    if "schema" in message:
+        return "SCHEMA_REJECTED"
+    if "api key" in message:
+        return "KEY_REJECTED"
+    if "billing" in message or "location is not supported" in message:
+        return "BILLING_OR_REGION"
+    if error.status in ("INVALID_ARGUMENT", "FAILED_PRECONDITION", "PERMISSION_DENIED", "NOT_FOUND"):
+        return error.status
+    return "UNCLASSIFIED"
+
+
 class GeminiError(Exception):
     """The provider did not return usable structured output."""
 
@@ -45,9 +65,10 @@ def generate_json[T: BaseModel](
         return response_type.model_validate_json(response_text)
     except (errors.APIError, RequestError, ValidationError) as exc:
         logger.warning(
-            "Gemini request failed for %s: error=%s status=%s",
+            "Gemini request failed for %s: error=%s status=%s reason=%s",
             response_type.__name__,
             type(exc).__name__,
             exc.code if isinstance(exc, errors.APIError) else None,
+            _provider_reason(exc) if isinstance(exc, errors.APIError) else "LOCAL",
         )
         raise GeminiError("Gemini did not return usable structured output.") from exc
