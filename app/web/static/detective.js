@@ -50,6 +50,9 @@ async function api(path, { method = "GET", form, json } = {}) {
   if (!response.ok) {
     let message = response.status === 413 ? "The upload exceeds the size limit." : "Try again in a moment.";
     if (typeof body?.detail === "string") message = body.detail;
+    if (response.status === 401 && headers.Authorization) {
+      message = "This session is unavailable. Refresh once. If it still fails, use End browser session at the bottom of the page and create a new report.";
+    }
     const error = new Error(message);
     error.status = response.status;
     error.details = Array.isArray(body?.detail) ? body.detail : [];
@@ -129,7 +132,9 @@ function reportPage() {
       showSession();
       form.reset();
       byId("latitude").dispatchEvent(new Event("input"));
-      result.textContent = "Report saved. Matching runs in the background.";
+      result.textContent = data.has("latitude") && data.has("longitude")
+        ? "Report saved. Matching runs in the background."
+        : "Report saved. Automatic distance matching needs a map pin or coordinates.";
       result.append(link(kind === "lost" ? "View my matches" : "Check pickup notifications",
         kind === "lost" ? "/my-matches" : "/pickup"));
     } catch (error) {
