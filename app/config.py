@@ -1,5 +1,6 @@
 """Settings passed through the environment or a local .env file."""
 
+from os import getenv
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -13,6 +14,13 @@ DEFAULT_MAX_IMAGE_BYTES = 5 * 1024 * 1024
 DEFAULT_MAX_IMAGE_PIXELS = 20_000_000
 
 
+def default_database_path() -> Path:
+    """Keep Vercel's SQLite database in the function's writable directory."""
+    if getenv("VERCEL") == "1":
+        return Path("/tmp/lost-found-detective/detective.sqlite3")
+    return Path("data/detective.sqlite3")
+
+
 class Settings(BaseSettings):
     """Configure Gemini and the local SQLite file."""
 
@@ -24,7 +32,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_ms: int = Field(default=30_000, ge=1_000, le=90_000)
-    database_path: Path = Path("data/detective.sqlite3")
+    database_path: Path = Field(default_factory=default_database_path)
     uploads_path: Path | None = None
     seed_on_start: bool = True
     activity_limit: int = Field(default=50, ge=1, le=200)
