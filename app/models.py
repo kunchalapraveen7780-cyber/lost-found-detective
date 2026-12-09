@@ -152,7 +152,8 @@ class VerificationSession(BaseModel):
 
     id: UUID = Field(default_factory=uuid4)
     match_id: UUID
-    status: Literal["pending", "verified", "rejected"] = "pending"
+    claimant_id: UUID | None = None
+    status: Literal["pending", "verified", "rejected", "locked"] = "pending"
     created_at: AwareDatetime = Field(default_factory=utc_now)
 
 

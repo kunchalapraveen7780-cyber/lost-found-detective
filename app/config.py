@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     match_similarity_weight: float = Field(default=0.7, ge=0, le=1)
     match_time_weight: float = Field(default=0.15, ge=0, le=1)
     match_distance_weight: float = Field(default=0.15, ge=0, le=1)
+    verification_max_attempts: int = Field(default=3, ge=1, le=3)
+    verification_rate_limit: int = Field(default=6, ge=1, le=100)
+    rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    verification_review_seconds: int = Field(default=90, ge=35, le=600)
 
     @model_validator(mode="after")
     def nonzero_matching_weights(self) -> "Settings":

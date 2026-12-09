@@ -12,6 +12,7 @@ from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from app.agents.intake import IntakeAgent
 from app.agents.matching import MatchingAgent
+from app.agents.verification import VerificationAgent
 from app.config import Settings
 from app.db import SQLiteItemRepository
 from app.match_store import MatchStore
@@ -20,6 +21,8 @@ from app.routes.activity import router as activity_router
 from app.routes.images import router as image_router
 from app.routes.matches import router as match_router
 from app.routes.submissions import MAX_IMAGE_BYTES, router
+from app.routes.verification import router as verification_router
+from app.verification_store import VerificationStore
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,10 +34,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Initialize storage and release the Gemini client on shutdown."""
         application.state.repository = SQLiteItemRepository(settings.database_path)
         application.state.matches = MatchStore(application.state.repository)
+        application.state.verifications = VerificationStore(application.state.repository)
         application.state.orchestrator = Orchestrator(application.state.repository)
         configured_key = settings.gemini_api_key
         key = configured_key.get_secret_value().strip() if configured_key else ""
         application.state.intake_agent = None
+        application.state.verification_agent = None
         if not key:
             yield
             return
@@ -46,6 +51,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             matching = MatchingAgent(client, settings, application.state.repository, application.state.matches)
             application.state.orchestrator.match = matching.run
+            application.state.verification_agent = VerificationAgent(
+                client, settings, application.state.verifications
+            )
             yield
 
     application = FastAPI(title="Lost & Found Detective", lifespan=lifespan)
@@ -56,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(activity_router)
     application.include_router(image_router)
     application.include_router(match_router)
+    application.include_router(verification_router)
 
     @application.exception_handler(Exception)
     async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
