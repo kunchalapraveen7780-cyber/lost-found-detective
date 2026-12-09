@@ -1,5 +1,8 @@
 # Lost & Found Detective
 
+**Live Cloud Run URL** — pending deployment  
+**Public GitHub URL** — pending publication
+
 Lost property reports are hard to compare across incomplete descriptions, similar-looking items, and different locations. This app accepts reports with photos, finds and explains plausible matches, asks the claimant about private ownership details, and coordinates pickup with an expiring code.
 
 ## Local setup
@@ -18,18 +21,19 @@ Startup creates the SQLite database and the `private` and `public` upload direct
 
 ## How the requirements map to the code
 
-| Requirement | Implementation |
-| --- | --- |
-| Images | [Upload validation](app/routes/submissions.py) accepts JPEG and PNG up to 5 MiB by default. The [privacy agent](app/agents/privacy.py) produces redacted previews. [Image routes](app/routes/images.py) restrict originals to the finder. |
-| Descriptions | [The intake agent](app/agents/intake.py) extracts structured item attributes. The [matching agent](app/agents/matching.py) ranks shortlists from descriptions and available redacted photos. |
-| Timestamps | [The report models](app/models.py) require timezone-aware event timestamps, and [the matching store](app/match_store.py) indexes them in UTC. |
-| Locations | [Report pages](app/web/templates/report.html) accept Google Maps picks and manual coordinates. [Haversine filtering](app/agents/matching.py) measures candidate distance. |
-| Autonomous matching | [The orchestrator](app/orchestrator.py) starts matching after a report is saved, with a configurable shortlist and threshold. [The match endpoint](app/routes/matches.py) shows scores and explanations to the report owner. |
-| Ownership verification | [The verification agent](app/agents/verification.py) uses private clues to select three safe questions and judge answers. [The verification store](app/verification_store.py) enforces attempt limits and rate limits. |
-| Notifications | [The notification agent](app/agents/notification.py) writes an in-app inbox and supports optional Gmail SMTP for administrator-approved recipients. |
-| Recovery | [The handover agent](app/agents/handover.py) reserves pickup, creates a Calendar link, and issues an expiring code. [The handover store](app/handover_store.py) resolves both reports atomically when the finder confirms. |
-| Agent workflow and activity | [The orchestrator](app/orchestrator.py) and [recovery workflow](app/recovery.py) run the agents and write fixed summaries for [the activity API](app/routes/activity.py). |
-| Accessible UI | [FastAPI pages](app/routes/web.py) serve labeled forms, a keyboard-accessible comparison view, live status and error messages, and [responsive styles](app/web/static/detective.css). |
+| Requirement | Implemented? | File and function | Covering test |
+| --- | --- | --- | --- |
+| Image analysis | Yes | [app/agents/intake.py](app/agents/intake.py) · `IntakeAgent._generate` | [test_agent_sends_image_description_and_schema](tests/test_intake.py) |
+| Description use | Yes | [app/agents/intake.py](app/agents/intake.py) · `IntakeAgent.analyze` | [test_agent_sends_image_description_and_schema](tests/test_intake.py) |
+| Timestamp filtering | Yes | [app/agents/matching.py](app/agents/matching.py) · `filter_candidate` | [test_filter_and_score](tests/test_matching.py) |
+| Location and distance | Yes | [app/agents/matching.py](app/agents/matching.py) · `haversine` | [test_filter_and_score](tests/test_matching.py) |
+| Automatic matching | Yes | [app/routes/submissions.py](app/routes/submissions.py) · `_submit` | [test_new_found_item_matches_in_background](tests/test_matching.py) |
+| Explainable match reason | Yes | [app/agents/matching.py](app/agents/matching.py) · `scored_match` | [test_filter_and_score](tests/test_matching.py) |
+| Ownership questions | Yes | [app/agents/verification.py](app/agents/verification.py) · `VerificationAgent.start` | [test_verification_pass_and_question_cache](tests/test_verification.py) |
+| Private answer checking | Yes | [app/agents/verification.py](app/agents/verification.py) · `VerificationAgent.answer` | [test_three_failures_lock_claimant](tests/test_verification.py) |
+| User notification | Yes | [app/agents/notification.py](app/agents/notification.py) · `NotificationAgent.notify` | [test_pickup_hash_expiry_and_recovery](tests/test_verification.py) |
+| Recovery confirmation | Yes | [app/handover_store.py](app/handover_store.py) · `HandoverStore.confirm` | [test_pickup_hash_expiry_and_recovery](tests/test_verification.py) |
+| Visible agent workflow | Yes | [app/orchestrator.py](app/orchestrator.py) · `Orchestrator.step` | [test_submission_records_activity](tests/test_activity.py) |
 
 ```mermaid
 flowchart LR
@@ -66,13 +70,13 @@ flowchart LR
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check app tests scripts
-.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 .\.venv\Scripts\python.exe -m scripts.run_demo
 ```
 
 The tests mock all Gemini calls. The offline demo seeds 24 synthetic reports, runs background matching, submits a fake and a genuine claim, and redeems a pickup code. It writes sample API responses to [demo_output/demo.json](demo_output/demo.json). The seed command, `python -m scripts.seed`, creates a fresh SQLite file and a manifest of item IDs. Demo files omit raw account tokens, ownership clues, claimant answers, and pickup codes.
 
-A Chrome check exercised reporting through finder confirmation with Gemini mocked. Axe reported zero automated WCAG 2.1 A/AA violations across eight checked desktop and mobile page states.
+A Chrome check exercised reporting through finder confirmation with Gemini mocked. Axe reported zero automated WCAG 2.1 A/AA violations across nine checked states spanning all eight application pages, including the sample gallery at 320 px. The latest local run passed 52 tests with 97.08% statement coverage of app/. Ruff passed.
 
 Run `python -m scripts.evaluate` for deterministic mock metrics or `python -m scripts.evaluate --live` to send the synthetic inputs to Gemini. Outputs are [evaluation.md](demo_output/evaluation.md) and [evaluation.json](demo_output/evaluation.json). The measured mock run used the default settings.
 
