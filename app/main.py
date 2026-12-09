@@ -15,6 +15,7 @@ from app.config import Settings
 from app.db import SQLiteItemRepository
 from app.orchestrator import Orchestrator
 from app.routes.activity import router as activity_router
+from app.routes.images import router as image_router
 from app.routes.submissions import MAX_IMAGE_BYTES, router
 
 
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_IMAGE_BYTES + 64 * 1024)
     application.include_router(router)
     application.include_router(activity_router)
+    application.include_router(image_router)
 
     @application.exception_handler(Exception)
     async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:

@@ -1,10 +1,19 @@
 """Validated records, Gemini output, and public API responses."""
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 Location = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
@@ -32,6 +41,26 @@ class IntakeResult(PublicItemDetails):
     """Structured Gemini output with private ownership clues."""
 
     hidden_details: list[ItemDetail] = Field(max_length=10)
+    sensitive_regions: list[SensitiveRegion] | None = Field(default=None, max_length=50)
+
+
+class SensitiveRegion(BaseModel):
+    """A normalized rectangle in the image's displayed orientation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["face", "id_number", "name", "card_number", "phone_number"]
+    left: float = Field(ge=0, le=1)
+    top: float = Field(ge=0, le=1)
+    right: float = Field(ge=0, le=1)
+    bottom: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def ordered_edges(self) -> SensitiveRegion:
+        """Reject empty or inverted regions."""
+        if self.left >= self.right or self.top >= self.bottom:
+            raise ValueError("Region edges must enclose an area.")
+        return self
 
 
 class ItemRecord(BaseModel):
@@ -44,6 +73,7 @@ class ItemRecord(BaseModel):
     received_at: AwareDatetime = Field(default_factory=utc_now)
     image_type: ImageType
     details: IntakeResult
+    owner_id: UUID | None = None
 
 
 class LostReport(ItemRecord):
@@ -68,6 +98,14 @@ class IntakeReceipt(BaseModel):
     kind: Literal["lost", "found"]
     received_at: AwareDatetime
     details: PublicItemDetails
+    identity: Identity | None = None
+
+
+class Identity(BaseModel):
+    """A newly issued bearer credential, returned only once."""
+
+    user_id: UUID
+    token: str
 
 
 class Match(BaseModel):

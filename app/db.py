@@ -16,12 +16,28 @@ SUBMISSION_ADAPTER = TypeAdapter(Submission)
 class ItemRepository(Protocol):
     """Storage contract for submissions and their images."""
 
-    def save(self, record: Submission, image: bytes) -> None:
+    def save(self, record: Submission, image: bytes, public_image: bytes | None = None) -> None:
         """Store the record and image atomically."""
         ...
 
     def get(self, item_id: UUID) -> tuple[Submission, bytes] | None:
         """Return a record and its image by ID."""
+        ...
+
+    def metadata(self, item_id: UUID) -> Submission | None:
+        """Read item metadata without selecting its original image."""
+        ...
+
+    def public_image(self, item_id: UUID) -> bytes | None:
+        """Read a redacted copy."""
+        ...
+
+    def save_identity(self, user_id: UUID, token_digest: str) -> None:
+        """Store a bearer credential digest."""
+        ...
+
+    def identity(self, token_digest: str) -> UUID | None:
+        """Look up the account for a bearer credential digest."""
         ...
 
     def record_run(self, run: AgentRun) -> None:
@@ -58,6 +74,14 @@ class SQLiteItemRepository:
                     timestamp TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS agent_runs_item ON agent_runs(item_id, id DESC);
+                CREATE TABLE IF NOT EXISTS public_images (
+                    item_id TEXT PRIMARY KEY REFERENCES submissions(id),
+                    image BLOB NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS identities (
+                    user_id TEXT PRIMARY KEY,
+                    token_digest TEXT NOT NULL UNIQUE
+                );
                 """
             )
 
@@ -65,15 +89,21 @@ class SQLiteItemRepository:
         """Open a connection for one repository operation."""
         connection = sqlite3.connect(self._path)
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
-    def save(self, record: Submission, image: bytes) -> None:
+    def save(self, record: Submission, image: bytes, public_image: bytes | None = None) -> None:
         """Commit one submission and its image in a single transaction."""
         with closing(self.connect()) as connection, connection:
             connection.execute(
                 "INSERT INTO submissions (id, record_json, image) VALUES (?, ?, ?)",
                 (str(record.id), record.model_dump_json(), image),
             )
+            if public_image is not None:
+                connection.execute(
+                    "INSERT INTO public_images (item_id, image) VALUES (?, ?)",
+                    (str(record.id), public_image),
+                )
 
     def get(self, item_id: UUID) -> tuple[Submission, bytes] | None:
         """Read a submission and rehydrate its Pydantic record."""
@@ -85,6 +115,38 @@ class SQLiteItemRepository:
             return None
         record_json, image = row
         return SUBMISSION_ADAPTER.validate_json(record_json), image
+
+    def metadata(self, item_id: UUID) -> Submission | None:
+        """Retrieve report metadata without loading its original image."""
+        with closing(self.connect()) as connection:
+            row = connection.execute(
+                "SELECT record_json FROM submissions WHERE id = ?", (str(item_id),)
+            ).fetchone()
+        return SUBMISSION_ADAPTER.validate_json(row["record_json"]) if row else None
+
+    def public_image(self, item_id: UUID) -> bytes | None:
+        """Read only the stored redacted copy."""
+        with closing(self.connect()) as connection:
+            row = connection.execute(
+                "SELECT image FROM public_images WHERE item_id = ?", (str(item_id),)
+            ).fetchone()
+        return row["image"] if row else None
+
+    def save_identity(self, user_id: UUID, token_digest: str) -> None:
+        """Keep only a digest of the randomly generated bearer credential."""
+        with closing(self.connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO identities (user_id, token_digest) VALUES (?, ?)",
+                (str(user_id), token_digest),
+            )
+
+    def identity(self, token_digest: str) -> UUID | None:
+        """Resolve a bearer credential digest to a user."""
+        with closing(self.connect()) as connection:
+            row = connection.execute(
+                "SELECT user_id FROM identities WHERE token_digest = ?", (token_digest,)
+            ).fetchone()
+        return UUID(row["user_id"]) if row else None
 
     def record_run(self, run: AgentRun) -> None:
         """Append a workflow activity entry."""

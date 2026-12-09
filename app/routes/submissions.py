@@ -12,6 +12,7 @@ from fastapi import (
     Form,
     HTTPException,
     Request,
+    Response,
     UploadFile,
     status,
 )
@@ -19,6 +20,7 @@ from PIL import Image
 from pydantic import AwareDatetime
 
 from app.agents.intake import IntakeAgent, IntakeError
+from app.agents.privacy import public_copy
 from app.db import ItemRepository
 from app.models import (
     Description,
@@ -29,6 +31,7 @@ from app.models import (
     LostReport,
 )
 from app.orchestrator import Orchestrator
+from app.security import authenticate, issue_identity
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
@@ -76,6 +79,7 @@ def validate_image(upload: UploadFile) -> tuple[bytes, ImageType]:
 def _submit(
     record_type: type[LostReport] | type[FoundItem],
     request: Request,
+    response: Response,
     background: BackgroundTasks,
     description: Description,
     location: Location,
@@ -87,6 +91,7 @@ def _submit(
     agent: IntakeAgent | None = request.app.state.intake_agent
     if agent is None:
         raise HTTPException(503, "Image analysis is unavailable. Try again later.")
+    user = authenticate(request, optional=True)
     item_id = uuid4()
     orchestrator: Orchestrator = request.app.state.orchestrator
     try:
@@ -95,6 +100,10 @@ def _submit(
     except IntakeError as exc:
         raise HTTPException(502, "Image analysis failed. Try again later.") from exc
 
+    repository: ItemRepository = request.app.state.repository
+    identity = issue_identity(repository) if user is None else None
+    if identity is not None:
+        response.headers["Cache-Control"] = "no-store"
     record = record_type(
         id=item_id,
         description=description,
@@ -102,18 +111,23 @@ def _submit(
         occurred_at=occurred_at,
         image_type=image_type,
         details=details,
+        owner_id=identity.user_id if identity else user,
     )
-    repository: ItemRepository = request.app.state.repository
-    repository.save(record, data)
+    public_image = None
+    if record.kind == "found":
+        with orchestrator.step("privacy", item_id):
+            public_image = public_copy(data, details.sensitive_regions)
+    repository.save(record, data, public_image)
     background.add_task(orchestrator.process, record.id)
     return IntakeReceipt(
-        id=record.id, kind=record.kind, received_at=record.received_at, details=details
+        id=record.id, kind=record.kind, received_at=record.received_at, details=details, identity=identity
     )
 
 
 @router.post("/lost", status_code=status.HTTP_201_CREATED)
 def report_lost(
     request: Request,
+    response: Response,
     background: BackgroundTasks,
     description: DescriptionField,
     location: LocationField,
@@ -121,12 +135,13 @@ def report_lost(
     image: ImageField,
 ) -> IntakeReceipt:
     """Submit a report for an item you lost."""
-    return _submit(LostReport, request, background, description, location, occurred_at, image)
+    return _submit(LostReport, request, response, background, description, location, occurred_at, image)
 
 
 @router.post("/found", status_code=status.HTTP_201_CREATED)
 def report_found(
     request: Request,
+    response: Response,
     background: BackgroundTasks,
     description: DescriptionField,
     location: LocationField,
@@ -134,4 +149,4 @@ def report_found(
     image: ImageField,
 ) -> IntakeReceipt:
     """Submit a report for an item you found."""
-    return _submit(FoundItem, request, background, description, location, occurred_at, image)
+    return _submit(FoundItem, request, response, background, description, location, occurred_at, image)
