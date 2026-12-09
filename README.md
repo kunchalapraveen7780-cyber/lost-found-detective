@@ -80,7 +80,7 @@ flowchart LR
 
 [Gemini models](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript/load-maps-js-api) · [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 
-If Gemini still fails after two retries, a report is not rejected. It is saved with a category and colour inferred from the description, its found photo stays withheld from the public view, and the activity log shows "Intake degraded". The intake receipt reports `"analysis": "description-only"`.
+If Gemini still fails after two retries, a report is not rejected. It is saved with a category and colour inferred from the description, its found photo stays withheld from the public view, and the activity log shows "Intake degraded". The intake receipt reports `"analysis": "description-only"`. Because a description-only found report has no photo-derived private clues, ownership verification for it answers 409 "unavailable" rather than guessing. The finder can submit the report again once Gemini recovers.
 
 Optional shared storage: setting `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `HANDOVER_OTP_SECRET` switches storage to a shared libSQL database (`/health` then reports `"storage":"shared-libsql"`). The Cloud Run demo does not use it.
 
