@@ -104,6 +104,8 @@ class SQLiteItemRepository:
                     key TEXT PRIMARY KEY,
                     result TEXT NOT NULL
                 );
+                CREATE INDEX IF NOT EXISTS submissions_owner
+                    ON submissions(json_extract(record_json, '$.owner_id'));
                 """
             )
 
@@ -155,6 +157,16 @@ class SQLiteItemRepository:
                 "SELECT record_json FROM submissions WHERE id = ?", (str(item_id),)
             ).fetchone()
         return SUBMISSION_ADAPTER.validate_json(row["record_json"]) if row else None
+
+    def owned_reports(self, owner: UUID, limit: int) -> list[Submission]:
+        """List a user's reports without selecting their original images."""
+        with closing(self.connect()) as connection:
+            rows = connection.execute(
+                """SELECT record_json FROM submissions WHERE json_extract(record_json, '$.owner_id') = ?
+                ORDER BY rowid DESC LIMIT ?""",
+                (str(owner), limit),
+            )
+            return [SUBMISSION_ADAPTER.validate_json(row["record_json"]) for row in rows]
 
     def public_image(self, item_id: UUID) -> bytes | None:
         """Read only the stored redacted copy."""

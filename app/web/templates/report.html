@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="lead">Add a photo, describe the item, and mark where and when it was {{ kind }}.</p>
+<form id="report-form" class="layout" action="/{{ kind }}" method="post" enctype="multipart/form-data" novalidate>
+  <section class="panel form-stack" aria-labelledby="details-title">
+    <h2 id="details-title">Item details</h2>
+    <div>
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="5" required maxlength="2000" aria-describedby="description-help"></textarea>
+      <p class="help" id="description-help">Include the color, brand, and distinctive features. Leave out names, phone numbers, and card details.</p>
+    </div>
+    <div>
+      <label for="image">Photo</label>
+      <input type="file" id="image" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required aria-describedby="image-help">
+      <p class="help" id="image-help">JPEG or PNG up to 5 MiB with the item clearly visible.</p>
+    </div>
+    <div>
+      <label for="occurred_at">Date and time {{ kind }}</label>
+      <input type="datetime-local" id="occurred_at" name="occurred_at" required aria-describedby="time-help">
+      <p class="help" id="time-help">Use the time shown in your browser's local timezone.</p>
+    </div>
+  </section>
+  <section class="panel form-stack" aria-labelledby="location-title">
+    <h2 id="location-title">Location</h2>
+    <div>
+      <label for="location">Place or landmark</label>
+      <input type="text" id="location" name="location" maxlength="250" required>
+    </div>
+    <div class="map" id="picker-map" aria-label="Map for picking the report location" hidden></div>
+    <p class="help" id="map-status" aria-live="polite">Enter coordinates to include this report in distance-based matching.</p>
+    <fieldset class="coordinates">
+      <legend>Coordinates</legend>
+      <div><label for="latitude">Latitude</label><input type="number" id="latitude" name="latitude" min="-90" max="90" step="any" required></div>
+      <div><label for="longitude">Longitude</label><input type="number" id="longitude" name="longitude" min="-180" max="180" step="any" required></div>
+    </fieldset>
+  </section>
+  <div class="form-actions">
+    <div id="form-errors" class="errors" role="alert"></div>
+    <div class="actions"><button type="submit">Submit {{ kind }} report</button></div>
+    <div id="report-result" class="notice" role="status" aria-live="polite"></div>
+  </div>
+</form>
+{% endblock %}

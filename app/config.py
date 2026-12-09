@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     smtp_username: Mailbox | None = None
     smtp_password: SecretStr | None = None
     smtp_recipients: dict[UUID, Mailbox] = Field(default_factory=dict)
+    maps_browser_key: SecretStr | None = None
+    maps_map_id: str = "DEMO_MAP_ID"
+    maps_center_latitude: float = Field(default=13.0827, ge=-90, le=90)
+    maps_center_longitude: float = Field(default=80.2707, ge=-180, le=180)
+    report_list_limit: int = Field(default=100, ge=1, le=500)
 
     @model_validator(mode="after")
     def nonzero_matching_weights(self) -> "Settings":

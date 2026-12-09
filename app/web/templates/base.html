@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Lost &amp; Found Detective</title>
+  <link rel="stylesheet" href="/assets/detective.css">
+  <script type="module" src="/assets/detective.js"></script>
+</head>
+<body data-page="{{ page }}" data-kind="{{ kind }}" data-maps-key="{{ maps_key }}"
+      data-map-id="{{ map_id }}" data-map-lat="{{ map_lat }}" data-map-lon="{{ map_lon }}">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" href="/" aria-label="Lost and Found Detective home">
+        <span class="lens" aria-hidden="true"></span><span>Lost &amp; Found <strong>Detective</strong></span>
+      </a>
+      <nav aria-label="Main navigation">
+        {% for url, label in navigation %}
+          <a href="{{ url }}"{% if path == url %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="shell page" tabindex="-1">
+    {% if page in ["report", "matches", "claim", "pickup", "activity"] %}
+      <noscript><p class="notice">Enable JavaScript to use this page.</p></noscript>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>Lost &amp; Found Detective</span>
+      <span id="account-status" aria-live="polite">Reports are linked to this browser tab.</span>
+      <button type="button" class="quiet" id="end-session" hidden>End browser session</button>
+    </div>
+  </footer>
+</body>
+</html>

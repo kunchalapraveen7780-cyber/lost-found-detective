@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Agent Activity Log</h1>
+<p class="lead">See which steps ran and how long they took. The log shows workflow status without report content.</p>
+<section class="panel form-stack" aria-label="Recent agent activity">
+  <div class="actions"><button class="secondary" type="button" id="refresh-activity">Refresh activity</button></div>
+  <p id="activity-status" role="status" aria-live="polite">Loading activity…</p>
+  <div class="table-frame" tabindex="0" role="region" aria-label="Scrollable agent activity table">
+    <table>
+      <caption>Latest workflow steps</caption>
+      <thead><tr><th scope="col">When</th><th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Result</th><th scope="col">Duration</th></tr></thead>
+      <tbody id="activity-list"></tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

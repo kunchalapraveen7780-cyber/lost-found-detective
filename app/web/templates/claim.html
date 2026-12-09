@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="lead">Answer three questions about the item. Give specific details you remember as its owner.</p>
+<section class="panel narrow form-stack" aria-labelledby="claim-title">
+  <h2 id="claim-title">Ownership questions</h2>
+  <div id="claim-status" role="status" aria-live="polite"></div>
+  <div id="form-errors" class="errors" role="alert"></div>
+  <form id="claim-form" class="form-stack" method="post" novalidate hidden>
+    <div id="questions" class="form-stack"></div>
+    <div class="actions"><button type="submit">Submit answers</button></div>
+  </form>
+  <a href="/my-matches">Back to my matches</a>
+</section>
+{% endblock %}

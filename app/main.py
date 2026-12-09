@@ -27,6 +27,8 @@ from app.routes.matches import router as match_router
 from app.routes.recovery import router as recovery_router
 from app.routes.submissions import MAX_IMAGE_BYTES, router
 from app.routes.verification import router as verification_router
+from app.routes.web import assets
+from app.routes.web import router as web_router
 from app.verification_store import VerificationStore
 
 
@@ -81,6 +83,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(match_router)
     application.include_router(verification_router)
     application.include_router(recovery_router)
+    application.include_router(web_router)
+    application.mount("/assets", assets, name="assets")
 
     @application.exception_handler(Exception)
     async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:

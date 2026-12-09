@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="lead">Compare candidate photos and see how time, distance, and visual similarity contributed to each match.</p>
+<div class="layout sidebar">
+  <section class="panel form-stack" aria-labelledby="filter-title">
+    <h2 id="filter-title">Your lost reports</h2>
+    <div><label for="report-id">Choose a report</label><select id="report-id" disabled></select></div>
+    <button type="button" class="secondary" id="refresh-matches" disabled>Refresh matches</button>
+    <a href="/report/lost">Create a lost report</a>
+    <h2>Inbox</h2>
+    <div id="inbox" aria-live="polite"></div>
+  </section>
+  <section aria-labelledby="matches-title">
+    <h2 id="matches-title">Possible matches</h2>
+    <p id="match-status" role="status" aria-live="polite">Loading reports…</p>
+    <div id="match-list" class="form-stack"></div>
+    <div class="map" id="comparison-map" aria-label="Lost and found locations map" hidden></div>
+    <p id="comparison-status" class="help" role="status" aria-live="polite"></p>
+  </section>
+</div>
+{% endblock %}

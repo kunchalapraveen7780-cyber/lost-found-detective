@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="lead">Check your pickup time and location and confirm the item was returned.</p>
+<div class="layout sidebar">
+  <section class="panel form-stack" aria-labelledby="pickup-inbox">
+    <h2 id="pickup-inbox">Pickup notifications</h2>
+    <div id="inbox" aria-live="polite"></div>
+  </section>
+  <section class="panel form-stack" aria-labelledby="pickup-title">
+    <h2 id="pickup-title">Pickup details</h2>
+    <div id="pickup-details" class="form-stack"></div>
+    <div id="pickup-status" role="status" aria-live="polite"></div>
+    <div id="form-errors" class="errors" role="alert"></div>
+    <div id="owner-actions" hidden><button type="button" id="issue-code">Get a pickup code</button></div>
+    <form id="finder-actions" class="form-stack" method="post" novalidate hidden>
+      <div>
+        <label for="code">Six-digit pickup code</label>
+        <input id="code" name="code" type="text" inputmode="numeric" autocomplete="off" required minlength="6" maxlength="6" pattern="[0-9]{6}">
+      </div>
+      <div class="actions"><button type="submit">Confirm item returned</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}
