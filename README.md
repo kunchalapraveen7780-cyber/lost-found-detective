@@ -9,7 +9,7 @@ Lost property reports are hard to compare across incomplete descriptions, simila
 
 ## Local setup
 
-Use Python 3.12 or later. The sample gallery works on a fresh checkout. For real submissions, copy [.env.example](.env.example) to `.env` and set `GEMINI_API_KEY`. Set `MAPS_BROWSER_KEY` to enable the map picker. With the Maps key omitted, the browser accepts latitude and longitude directly. [Google AI Studio API keys](https://aistudio.google.com/api-keys) · [Maps key restrictions](https://developers.google.com/maps/api-security-best-practices)
+Use Python 3.12 with an up-to-date pip installer. The sample gallery works on a fresh checkout. For real submissions, copy [.env.example](.env.example) to `.env` and set `GEMINI_API_KEY`. Set `MAPS_BROWSER_KEY` to enable the map picker. With the Maps key omitted, the browser accepts latitude and longitude directly. [Google AI Studio API keys](https://aistudio.google.com/api-keys) · [Maps key restrictions](https://developers.google.com/maps/api-security-best-practices)
 
 ```powershell
 python -m venv .venv
@@ -83,13 +83,13 @@ Vercel stores SQLite under its temporary directory. Reports and tab credentials 
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check app tests scripts
-.\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+.\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing --cov-fail-under=85
 .\.venv\Scripts\python.exe -m scripts.run_demo
 ```
 
 The tests mock all Gemini calls. The offline demo seeds 24 synthetic reports, runs background matching, submits a fake and a genuine claim, and redeems a pickup code. It writes sample API responses to [demo_output/demo.json](demo_output/demo.json). The seed command, `python -m scripts.seed`, creates a fresh SQLite file and a manifest of item IDs. Demo files omit raw account tokens, ownership clues, claimant answers, and pickup codes.
 
-A Chrome check exercised reporting through finder confirmation with Gemini mocked. Axe reported zero automated WCAG 2.1 A/AA violations across nine checked states spanning all eight application pages, including the sample gallery at 320 px. The latest local run passed 52 tests with 97.08% statement coverage of app/. Ruff passed.
+A Chrome check exercised reporting through finder confirmation with Gemini mocked. Axe reported zero automated WCAG 2.1 A/AA violations across nine checked states spanning all eight application pages, including the sample gallery at 320 px. A subsequent scan checked all eight pages at both 1280 px and 320 px with zero axe violations. The final QA run passed 54 tests with 96.69% statement coverage of app/. Ruff passed.
 
 Run `python -m scripts.evaluate` for deterministic mock metrics or `python -m scripts.evaluate --live` to send the synthetic inputs to Gemini. Outputs are [evaluation.md](demo_output/evaluation.md) and [evaluation.json](demo_output/evaluation.json). The measured mock run used the default settings.
 
