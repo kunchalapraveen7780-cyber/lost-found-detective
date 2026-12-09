@@ -2,8 +2,8 @@
 
 Author: Kunchala Praveen Kumar
 
-- **Live demo (Google Cloud Run):** deployment in progress — see [docs/DEPLOY.md](docs/DEPLOY.md)
-- Vercel mirror (UI preview only): <https://lost-found-detective-rho.vercel.app/>. Vercel runs several serverless instances, each with its own temporary SQLite file, so a browser session can disappear between requests there. Use the Cloud Run demo for the full report → match → verify → pickup flow.
+- **Live demo:** <https://lost-found-detective-rho.vercel.app/> (Vercel). `GET /health` shows which storage is active: `shared-libsql` means every serverless instance shares one database; `instance-local-sqlite` means each instance has its own temporary SQLite file, so a browser session can disappear if Vercel routes a later request to a different instance.
+- Single-container deployment to Google Cloud Run: [docs/DEPLOY.md](docs/DEPLOY.md)
 - [Public GitHub repository](https://github.com/kunchalapraveen7780-cyber/lost-found-detective.git)
 
 Lost property reports are hard to compare across incomplete descriptions, similar-looking items, and different locations. This app accepts reports with photos, finds and explains plausible matches, asks the claimant about private ownership details, and coordinates pickup with an expiring code.
@@ -67,22 +67,24 @@ flowchart LR
 
 ## Google services
 
-| Service | What it does here | File · function | On the Cloud Run demo |
+| Service | What it does here | File · function | On the live Vercel demo |
 | --- | --- | --- | --- |
-| Gemini API | Extracts item attributes and private photo regions | `app/agents/intake.py` · `IntakeAgent._generate` (retries transient errors twice) | Yes, key from Secret Manager |
+| Gemini API | Extracts item attributes and private photo regions | `app/agents/intake.py` · `IntakeAgent._generate` | Yes |
 | Gemini API | Ranks shortlisted lost/found pairs | `app/agents/matching.py` · `MatchingAgent.run` | Yes |
 | Gemini API | Picks ownership question topics and judges answers | `app/agents/verification.py` · `VerificationAgent.start`, `VerificationAgent.answer` | Yes |
 | Maps JavaScript API | Location picker and lost/found comparison map | `app/web/static/maps.js` · `initPicker`, `comparisonMap` | Only when `MAPS_BROWSER_KEY` is set; otherwise labelled latitude/longitude inputs and a text comparison are used |
 | Google Calendar | Prefilled "add pickup" event link, no OAuth | `app/agents/handover.py` · `calendar_url` | Yes |
-| Cloud Run | Runs the non-root container on one warm instance so every request shares one SQLite database | `Dockerfile` (`CMD` starts `app.main:app` on `$PORT`); command in [docs/DEPLOY.md](docs/DEPLOY.md) | Yes |
-| Secret Manager | Injects `GEMINI_API_KEY` and `HANDOVER_OTP_SECRET` at deploy time | `--set-secrets` in [docs/DEPLOY.md](docs/DEPLOY.md); read by `app/config.py` · `Settings` | Yes |
+| Cloud Run | Runs the non-root container on one warm instance so every request shares one SQLite database | `Dockerfile` (`CMD` starts `app.main:app` on `$PORT`); command in [docs/DEPLOY.md](docs/DEPLOY.md) | No — documented deployment path, not the live demo |
+| Secret Manager | Injects `GEMINI_API_KEY` and `HANDOVER_OTP_SECRET` on Cloud Run | `--set-secrets` in [docs/DEPLOY.md](docs/DEPLOY.md); read by `app/config.py` · `Settings` | No — Vercel uses project environment variables |
 | Gmail SMTP (optional) | Mirrors generic notifications by email | `app/agents/notification.py` · `SMTPChannel.deliver` | Not configured; the in-app inbox is used |
+
+All Gemini calls go through `app/agents/gemini.py` · `generate_json` and `with_retries` (two retries with short backoff for timeouts, 429 and 5xx).
 
 [Gemini models](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) · [Maps JavaScript API](https://developers.google.com/maps/documentation/javascript/load-maps-js-api) · [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 
 If Gemini still fails after two retries, a report is not rejected. It is saved with a category and colour inferred from the description, its found photo stays withheld from the public view, and the activity log shows "Intake degraded". The intake receipt reports `"analysis": "description-only"`. Because a description-only found report has no photo-derived private clues, ownership verification for it answers 409 "unavailable" rather than guessing. The finder can submit the report again once Gemini recovers.
 
-Optional shared storage: setting `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `HANDOVER_OTP_SECRET` switches storage to a shared libSQL database (`/health` then reports `"storage":"shared-libsql"`). The Cloud Run demo does not use it.
+Shared storage for serverless hosts: setting `TURSO_DATABASE_URL` (a `libsql://` URL), `TURSO_AUTH_TOKEN` and `HANDOVER_OTP_SECRET` (at least 32 random characters) switches storage to one shared libSQL database (`app/shared_db.py` · `SharedConnection`), and `/health` then reports `"storage":"shared-libsql"`. This is required for reliable sessions on Vercel. Cloud Run with one instance does not need it.
 
 ## Tests and demo
 
@@ -113,5 +115,5 @@ Run `python -m scripts.evaluate` for deterministic mock metrics or `python -m sc
 - Bearer credentials are high-entropy tokens stored as digests. Tab-scoped browser accounts have no account recovery. The submission and identity routes have peer-based limits, and verification and pickup are limited per account. OTPs are keyed hashes with an expiry and an attempt cap. Reissuing a code invalidates the previous one. A stable `HANDOVER_OTP_SECRET` preserves code validity across process restarts that retain the database.
 - API submissions without coordinates are accepted for compatibility and excluded from distance matching. Matches are capped per incoming item. Matching runs in process, with one ranking batch for a new found item across its shortlisted lost reports or for a new lost report across its shortlisted found items. Failed background runs appear in the activity log.
 - Pickup chooses the first available configured location and time block. The demo assumes its locations are staffed during those slots.
-- The Cloud Run demo deliberately runs exactly one instance (`--min-instances=1 --max-instances=1`) so every request shares one SQLite file. That is the fix for sessions vanishing on serverless hosts, but it caps throughput at one container, and data lasts only for the life of that instance (a new revision or restart starts fresh, with the sample gallery regenerated). Firestore adapters, private Cloud Storage, a durable job queue, verified accounts, and staffed calendars are production extensions.
+- On Vercel without the Turso variables, each serverless instance has its own temporary SQLite file, so accounts, reports and pickups are not shared between instances and a session can return 401 a few seconds after it was created. With the Turso variables set, all instances share one database. The Cloud Run path instead runs exactly one instance (`--min-instances=1 --max-instances=1`), which caps throughput at one container and keeps data only for that instance's lifetime. Firestore adapters, private Cloud Storage, a durable job queue, verified accounts, and staffed calendars are production extensions.
 - The mock score describes only the supplied synthetic cases and deterministic word-based judge. Live Gemini quality and configured Maps and SMTP require separate validation.
