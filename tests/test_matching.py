@@ -128,3 +128,5 @@ def test_new_found_item_matches_in_background(
     (match,) = result.json()
     assert match["found_item_id"] == found.json()["id"]
     assert match["breakdown"]["hours_apart"] == 1
+    inbox = client.get("/notifications", headers={"Authorization": f"Bearer {owner}"})
+    assert [entry["event"] for entry in inbox.json()] == ["match_found"]

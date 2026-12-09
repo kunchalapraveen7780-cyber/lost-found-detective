@@ -1,8 +1,10 @@
 """Exercise cached questions, private judgments, locking and rate limiting."""
 
 import json
-from datetime import UTC, datetime
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
@@ -94,3 +96,57 @@ def test_rate_limit(
     assert blocked.status_code == 429
     assert blocked.headers["Retry-After"] == str(client.app.state.settings.rate_window_seconds)
     gemini_call.assert_called_once()
+
+
+def test_pickup_hash_expiry_and_recovery(
+    client: TestClient, claim: tuple[Match, dict[str, str], dict[str, str]],
+    gemini_call: MagicMock, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pass a claim, expire a code, and resolve two items using a replacement code."""
+    match, owner, finder = claim
+    state = client.app.state
+    current = datetime(2026, 12, 1, 10, tzinfo=UTC)
+    monkeypatch.setattr(state.handover, "clock", lambda: current)
+    gemini_call.side_effect = [
+        reply({"topics": ["inside", "marking", "repair"]}),
+        reply({"passed": True}),
+    ]
+    prefix = f"/matches/{match.id}"
+    assert client.post(f"{prefix}/verify/start", headers=owner).status_code == 200
+    assert client.post(f"{prefix}/verify/answer", headers=owner, json=ANSWERS).json()["passed"]
+    pickup = client.get(f"{prefix}/handover", headers=owner).json()
+    assert pickup["role"] == "owner"
+    calendar = urlparse(pickup["calendar_url"])
+    assert calendar.hostname == "calendar.google.com"
+    assert parse_qs(calendar.query)["location"] == [pickup["pickup_point"]]
+
+    path = f"/handover/{pickup['id']}"
+    assert client.post(f"{path}/code", headers=finder).status_code == 404
+    issued = client.post(f"{path}/code", headers=owner)
+    assert issued.headers["Cache-Control"] == "no-store"
+    code = issued.json()["code"]
+    with closing(state.repository.connect()) as connection:
+        row = connection.execute("SELECT otp_hash FROM handovers WHERE id = ?", (pickup["id"],)).fetchone()
+        assert len(row["otp_hash"]) == 64
+        assert row["otp_hash"] != code
+
+    assert client.post(f"{path}/confirm", headers=owner, json={"code": code}).status_code == 404
+    bad_code = ("111111" if code != "111111" else "000000")
+    assert client.post(f"{path}/confirm", headers=finder, json={"code": bad_code}).status_code == 409
+    current += timedelta(minutes=state.settings.handover_otp_minutes)
+    assert client.post(f"{path}/confirm", headers=finder, json={"code": code}).status_code == 409
+
+    code = client.post(f"{path}/code", headers=owner).json()["code"]
+    confirmed = client.post(f"{path}/confirm", headers=finder, json={"code": code})
+    assert confirmed.status_code == 200
+    assert confirmed.json()["resolved_at"] is not None
+    assert client.post(f"{path}/confirm", headers=finder, json={"code": code}).status_code == 409
+    with closing(state.repository.connect()) as connection:
+        assert connection.execute("SELECT SUM(active) FROM matching_index").fetchone()[0] == 0
+        assert connection.execute("SELECT otp_hash FROM handovers").fetchone()[0] is None
+    notices = client.get("/notifications", headers=finder)
+    assert {entry["event"] for entry in notices.json()} == {
+        "verification_passed", "handover_scheduled", "item_returned",
+    }
+    assert code not in notices.text
+    assert code not in client.get("/activity").text

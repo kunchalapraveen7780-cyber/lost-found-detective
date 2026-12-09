@@ -79,8 +79,9 @@ def start(request: Request, match_id: UUID) -> Questions:
 def answer(request: Request, match_id: UUID, payload: ClaimAnswers) -> ClaimResult:
     """Judge a claim without returning any correct answers or individual grades."""
     agent, match, user, clues = _claim_context(request, match_id, "verify_answer")
+    recovery = request.app.state.recovery
     if agent.store.status(match.id, user) == "verified":
-        return ClaimResult(passed=True, message="Ownership verified.")
+        return _result(recovery.verified(match, user))
     questions = agent.store.questions(match.id, user)
     if questions is None:
         raise HTTPException(409, "Start ownership verification first.")
@@ -89,8 +90,11 @@ def answer(request: Request, match_id: UUID, payload: ClaimAnswers) -> ClaimResu
             passed = agent.answer(match, user, clues, questions, payload.answers)
     except GeminiError as exc:
         raise HTTPException(502, "Ownership verification is temporarily unavailable.") from exc
-    if passed is None:
-        return ClaimResult(passed=False, message="Ownership could not be verified.")
+    return _result(bool(passed and recovery.verified(match, user)))
+
+
+def _result(passed: bool) -> ClaimResult:
+    """Keep the result generic even when pickup cannot be reserved."""
     return ClaimResult(
         passed=passed, message="Ownership verified." if passed else "Ownership could not be verified.",
     )

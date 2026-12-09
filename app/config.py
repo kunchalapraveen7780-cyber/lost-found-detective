@@ -1,15 +1,22 @@
 """Settings passed through the environment or a local .env file."""
 
 from pathlib import Path
+from typing import Annotated
+from uuid import UUID
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, StringConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Mailbox = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")]
+PickupPoint = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 
 class Settings(BaseSettings):
     """Configure Gemini and the local SQLite file."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True,
+    )
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -26,6 +33,22 @@ class Settings(BaseSettings):
     verification_rate_limit: int = Field(default=6, ge=1, le=100)
     rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     verification_review_seconds: int = Field(default=90, ge=35, le=600)
+    pickup_points: list[PickupPoint] = Field(
+        default_factory=lambda: ["Campus security desk", "Central library help desk"], min_length=1, max_length=20
+    )
+    pickup_lead_minutes: int = Field(default=30, ge=1, le=1440)
+    pickup_slot_minutes: int = Field(default=15, ge=5, le=120)
+    pickup_search_slots: int = Field(default=96, ge=1, le=500)
+    handover_otp_secret: SecretStr | None = None
+    handover_otp_minutes: int = Field(default=30, ge=1, le=1440)
+    handover_otp_attempts: int = Field(default=5, ge=1, le=10)
+    handover_rate_limit: int = Field(default=10, ge=1, le=100)
+    notification_limit: int = Field(default=50, ge=1, le=200)
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: Mailbox | None = None
+    smtp_password: SecretStr | None = None
+    smtp_recipients: dict[UUID, Mailbox] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def nonzero_matching_weights(self) -> "Settings":

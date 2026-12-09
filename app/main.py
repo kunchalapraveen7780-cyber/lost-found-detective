@@ -10,16 +10,21 @@ from google import genai
 from google.genai.types import HttpOptions
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
+from app.agents.handover import HandoverAgent
 from app.agents.intake import IntakeAgent
 from app.agents.matching import MatchingAgent
+from app.agents.notification import InAppChannel, NotificationAgent, SMTPChannel
 from app.agents.verification import VerificationAgent
 from app.config import Settings
 from app.db import SQLiteItemRepository
+from app.handover_store import HandoverStore
 from app.match_store import MatchStore
 from app.orchestrator import Orchestrator
+from app.recovery import RecoveryWorkflow
 from app.routes.activity import router as activity_router
 from app.routes.images import router as image_router
 from app.routes.matches import router as match_router
+from app.routes.recovery import router as recovery_router
 from app.routes.submissions import MAX_IMAGE_BYTES, router
 from app.routes.verification import router as verification_router
 from app.verification_store import VerificationStore
@@ -36,6 +41,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.matches = MatchStore(application.state.repository)
         application.state.verifications = VerificationStore(application.state.repository)
         application.state.orchestrator = Orchestrator(application.state.repository)
+        pickup_store = HandoverStore(application.state.repository)
+        application.state.handover = HandoverAgent(settings, pickup_store)
+        application.state.notifications = InAppChannel(application.state.repository)
+        application.state.recovery = RecoveryWorkflow(
+            application.state.orchestrator, application.state.handover,
+            NotificationAgent(application.state.notifications, SMTPChannel(settings)),
+        )
         configured_key = settings.gemini_api_key
         key = configured_key.get_secret_value().strip() if configured_key else ""
         application.state.intake_agent = None
@@ -49,7 +61,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             application.state.intake_agent = IntakeAgent(
                 client, settings.gemini_model, application.state.repository
             )
-            matching = MatchingAgent(client, settings, application.state.repository, application.state.matches)
+            matching = MatchingAgent(
+                client, settings, application.state.repository, application.state.matches,
+                application.state.recovery.matched,
+            )
             application.state.orchestrator.match = matching.run
             application.state.verification_agent = VerificationAgent(
                 client, settings, application.state.verifications
@@ -65,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(image_router)
     application.include_router(match_router)
     application.include_router(verification_router)
+    application.include_router(recovery_router)
 
     @application.exception_handler(Exception)
     async def unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
