@@ -25,7 +25,7 @@ from app.routes.activity import router as activity_router
 from app.routes.images import router as image_router
 from app.routes.matches import router as match_router
 from app.routes.recovery import router as recovery_router
-from app.routes.submissions import MAX_IMAGE_BYTES, router
+from app.routes.submissions import router
 from app.routes.verification import router as verification_router
 from app.routes.web import assets
 from app.routes.web import router as web_router
@@ -58,7 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
             return
         with genai.Client(
-            api_key=key, vertexai=False, http_options=HttpOptions(timeout=30_000)
+            api_key=key, vertexai=False, http_options=HttpOptions(timeout=settings.gemini_timeout_ms)
         ) as client:
             application.state.intake_agent = IntakeAgent(
                 client, settings.gemini_model, application.state.repository
@@ -76,7 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application = FastAPI(title="Lost & Found Detective", lifespan=lifespan)
     application.state.settings = settings
     # Leave room for the form fields and multipart framing around the image.
-    application.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_IMAGE_BYTES + 64 * 1024)
+    application.add_middleware(
+        RequestBodyLimitMiddleware, max_body_size=settings.max_image_bytes + settings.multipart_overhead_bytes,
+    )
     application.include_router(router)
     application.include_router(activity_router)
     application.include_router(image_router)

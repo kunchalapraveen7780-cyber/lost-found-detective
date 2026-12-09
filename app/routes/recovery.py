@@ -9,7 +9,7 @@ from pydantic import AwareDatetime, BaseModel, StringConstraints
 from app.agents.handover import calendar_url
 from app.agents.notification import Event
 from app.handover_store import Handover
-from app.security import authenticate
+from app.security import authenticate, limit_requests
 
 router = APIRouter(tags=["Recovery"])
 OTP = Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
@@ -67,13 +67,7 @@ def _role(
     if user != expected:
         raise HTTPException(404, "Pickup does not exist.")
     settings = state.settings
-    if not state.verifications.consume_rate(
-        user, action, settings.handover_rate_limit, settings.rate_window_seconds,
-    ):
-        raise HTTPException(
-            429, "Too many pickup requests. Try again later.",
-            headers={"Retry-After": str(settings.rate_window_seconds)},
-        )
+    limit_requests(request, action, settings.handover_rate_limit, user)
     return handover
 
 

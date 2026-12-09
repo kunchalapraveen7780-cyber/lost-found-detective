@@ -44,7 +44,7 @@ class VerificationStore:
                 """
             )
 
-    def consume_rate(self, user: UUID, action: str, limit: int, window: int) -> bool:
+    def consume_rate(self, user: UUID | str, action: str, limit: int, window: int) -> bool:
         """Increment a fixed-window counter if space remains."""
         now = time()
         with closing(self.repository.connect()) as connection, connection:

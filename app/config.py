@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Mailbox = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")]
 PickupPoint = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+DEFAULT_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+DEFAULT_MAX_IMAGE_PIXELS = 20_000_000
 
 
 class Settings(BaseSettings):
@@ -16,12 +18,19 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True,
+        hide_input_in_errors=True,
     )
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_ms: int = Field(default=30_000, ge=1_000, le=90_000)
     database_path: Path = Path("data/detective.sqlite3")
     activity_limit: int = Field(default=50, ge=1, le=200)
+    max_image_bytes: int = Field(default=DEFAULT_MAX_IMAGE_BYTES, ge=1024, le=DEFAULT_MAX_IMAGE_BYTES)
+    max_image_pixels: int = Field(default=DEFAULT_MAX_IMAGE_PIXELS, ge=1, le=DEFAULT_MAX_IMAGE_PIXELS)
+    multipart_overhead_bytes: int = Field(default=64 * 1024, ge=16 * 1024, le=256 * 1024)
+    submission_rate_limit: int = Field(default=30, ge=1, le=200)
+    identity_rate_limit: int = Field(default=30, ge=1, le=200)
     match_window_hours: float = Field(default=168, gt=0, le=8760)
     match_distance_km: float = Field(default=5, gt=0, le=500)
     match_top_k: int = Field(default=5, ge=1, le=10)
@@ -39,7 +48,7 @@ class Settings(BaseSettings):
     pickup_lead_minutes: int = Field(default=30, ge=1, le=1440)
     pickup_slot_minutes: int = Field(default=15, ge=5, le=120)
     pickup_search_slots: int = Field(default=96, ge=1, le=500)
-    handover_otp_secret: SecretStr | None = None
+    handover_otp_secret: SecretStr | None = Field(default=None, min_length=32)
     handover_otp_minutes: int = Field(default=30, ge=1, le=1440)
     handover_otp_attempts: int = Field(default=5, ge=1, le=10)
     handover_rate_limit: int = Field(default=10, ge=1, le=100)
@@ -60,4 +69,6 @@ class Settings(BaseSettings):
         """Require at least one score component to have weight."""
         if not (self.match_similarity_weight + self.match_time_weight + self.match_distance_weight):
             raise ValueError("Matching weights must sum to more than zero.")
+        if self.verification_review_seconds * 1000 <= self.gemini_timeout_ms:
+            raise ValueError("Review lease must exceed the Gemini timeout.")
         return self

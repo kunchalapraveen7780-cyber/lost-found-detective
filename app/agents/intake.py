@@ -21,9 +21,10 @@ SYSTEM_INSTRUCTION = (
     "verifying ownership, such as a mark inside a compartment. Never repeat private "
     "clues in public fields. Omit personal information, contact details, credentials, "
     "and device serial numbers. Use empty lists when there are no relevant clues."
-    " For sensitive_regions, locate every face, ID number, name, card number, and phone number. "
+    " For sensitive_regions, locate every face, ID number, name, card number, phone number, "
+    "and any private ownership clue visible in the photo. "
     "Give normalized left, top, right, bottom in the displayed orientation. Use an empty list "
-    "only when confident none are present; return null if any region is uncertain or unreadable."
+    "only when confident none are present. Return null if any region is uncertain or unreadable."
 )
 __all__ = ["IntakeAgent", "IntakeError"]
 PROMPT_VERSION = sha256(

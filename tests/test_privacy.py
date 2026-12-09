@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from google.genai import types
 from PIL import Image, ImageDraw
 
+from app.models import IntakeResult
+
 
 def test_public_copy_and_finder_only_original(client: TestClient, gemini_call: MagicMock) -> None:
     """Replace the protected pixels and restrict the raw image to its owner."""
@@ -50,3 +52,15 @@ def test_public_copy_and_finder_only_original(client: TestClient, gemini_call: M
     preview = client.get(f"/found/{withheld.json()['id']}/image")
     assert preview.headers["X-Image-Status"] == "withheld"
     assert preview.content != upload
+
+
+def test_intake_receipt_removes_duplicated_private_clues() -> None:
+    """Suppress a private clue even if the model repeated it in a public attribute."""
+    item = IntakeResult(
+        category="wallet", color="blue", brand="BRASS-RING",
+        unique_marks=["Scuffed corner", "The BRASS RING under the lining."],
+        hidden_details=["brass ring"],
+    )
+    preview = item.public_details()
+    assert preview.brand is None
+    assert preview.unique_marks == ["Scuffed corner"]

@@ -81,6 +81,8 @@ def filter_candidate(lost: Submission, found: Submission, settings: Settings) ->
     """Reject impossible pairs and compute normalized time and distance scores."""
     if not lost.position or not found.position:
         return None
+    if lost.owner_id is not None and lost.owner_id == found.owner_id:
+        return None
     if lost.details.category.casefold() != found.details.category.casefold():
         return None
     hours = (found.occurred_at - lost.occurred_at).total_seconds() / 3600

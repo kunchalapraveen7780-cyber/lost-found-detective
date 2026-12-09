@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.agents.gemini import GeminiError
 from app.agents.verification import VerificationAgent
 from app.models import Match
-from app.security import authenticate
+from app.security import authenticate, limit_requests
 
 router = APIRouter(tags=["Verification"])
 
@@ -47,13 +47,7 @@ def _claim_context(
     if match is None or lost is None or lost.owner_id != user:
         raise HTTPException(404, "Match does not exist.")
     settings = state.settings
-    if not state.verifications.consume_rate(
-        user, action, settings.verification_rate_limit, settings.rate_window_seconds,
-    ):
-        raise HTTPException(
-            429, "Too many verification requests. Try again later.",
-            headers={"Retry-After": str(settings.rate_window_seconds)},
-        )
+    limit_requests(request, action, settings.verification_rate_limit, user)
     found = state.repository.metadata(match.found_item_id)
     if found is None or not found.details.hidden_details:
         raise HTTPException(409, "Ownership verification is unavailable for this match.")

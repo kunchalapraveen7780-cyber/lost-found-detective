@@ -21,6 +21,7 @@ from pydantic import AwareDatetime
 
 from app.agents.intake import IntakeAgent, IntakeError
 from app.agents.privacy import public_copy
+from app.config import DEFAULT_MAX_IMAGE_BYTES, DEFAULT_MAX_IMAGE_PIXELS
 from app.db import ItemRepository
 from app.models import (
     Description,
@@ -34,10 +35,9 @@ from app.models import (
     Position,
 )
 from app.orchestrator import Orchestrator
-from app.security import authenticate, issue_identity
+from app.security import authenticate, issue_identity, limit_requests
 
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
-MAX_IMAGE_PIXELS = 20_000_000
+MAX_IMAGE_BYTES = DEFAULT_MAX_IMAGE_BYTES
 IMAGE_TYPES: dict[str, ImageType] = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -54,13 +54,15 @@ LongitudeField = Annotated[Longitude | None, Form(description="Longitude of the 
 router = APIRouter(tags=["Intake"])
 
 
-def validate_image(upload: UploadFile) -> tuple[bytes, ImageType]:
+def validate_image(
+    upload: UploadFile, max_bytes: int = MAX_IMAGE_BYTES, max_pixels: int = DEFAULT_MAX_IMAGE_PIXELS,
+) -> tuple[bytes, ImageType]:
     """Check the file size, extension, declared type, and decoded image."""
-    if upload.size is not None and upload.size > MAX_IMAGE_BYTES:
-        raise HTTPException(413, "Image exceeds the 5 MB limit.")
-    data = upload.file.read(MAX_IMAGE_BYTES + 1)
-    if len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(413, "Image exceeds the 5 MB limit.")
+    if upload.size is not None and upload.size > max_bytes:
+        raise HTTPException(413, "Image exceeds the upload limit.")
+    data = upload.file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(413, "Image exceeds the upload limit.")
 
     image_type = IMAGE_TYPES.get(PurePath(upload.filename or "").suffix.lower())
     if image_type is None or upload.content_type != image_type:
@@ -71,11 +73,11 @@ def validate_image(upload: UploadFile) -> tuple[bytes, ImageType]:
     expected_format = "JPEG" if image_type == "image/jpeg" else "PNG"
     try:
         with Image.open(BytesIO(data), formats=[expected_format]) as image:
-            if image.width * image.height > MAX_IMAGE_PIXELS:
-                raise HTTPException(422, "Image exceeds the 20 megapixel limit.")
+            if image.width * image.height > max_pixels:
+                raise HTTPException(422, "Image has too many pixels.")
             image.load()
     except Image.DecompressionBombError as exc:
-        raise HTTPException(422, "Image exceeds the 20 megapixel limit.") from exc
+        raise HTTPException(422, "Image has too many pixels.") from exc
     except (OSError, ValueError, SyntaxError) as exc:
         raise HTTPException(415, "Upload a valid JPEG or PNG image.") from exc
     return data, image_type
@@ -94,14 +96,18 @@ def _submit(
     longitude: float | None,
 ) -> IntakeReceipt:
     """Analyze and store one validated submission."""
-    data, image_type = validate_image(image)
+    settings = request.app.state.settings
+    user = authenticate(request, optional=True)
+    limit_requests(request, "submission_peer", settings.submission_rate_limit)
+    if user is not None:
+        limit_requests(request, "submission_account", settings.submission_rate_limit, user)
+    data, image_type = validate_image(image, settings.max_image_bytes, settings.max_image_pixels)
     if (latitude is None) != (longitude is None):
         raise HTTPException(422, "Provide both latitude and longitude.")
     position = Position(latitude=latitude, longitude=longitude) if latitude is not None else None
     agent: IntakeAgent | None = request.app.state.intake_agent
     if agent is None:
         raise HTTPException(503, "Image analysis is unavailable. Try again later.")
-    user = authenticate(request, optional=True)
     item_id = uuid4()
     orchestrator: Orchestrator = request.app.state.orchestrator
     try:
@@ -131,7 +137,8 @@ def _submit(
     repository.save(record, data, public_image)
     background.add_task(orchestrator.process, record.id)
     return IntakeReceipt(
-        id=record.id, kind=record.kind, received_at=record.received_at, details=details, identity=identity
+        id=record.id, kind=record.kind, received_at=record.received_at,
+        details=details.public_details(), identity=identity,
     )
 
 

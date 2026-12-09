@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from app.agents.privacy import placeholder
 from app.models import Identity
-from app.security import authenticate, issue_identity
+from app.security import authenticate, issue_identity, limit_requests
 
 router = APIRouter(tags=["Images and identity"])
 PRIVATE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -15,6 +15,7 @@ PRIVATE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosni
 @router.post("/identity", status_code=201)
 def create_identity(request: Request, response: Response) -> Identity:
     """Issue a bearer credential for a new demo account."""
+    limit_requests(request, "new_identity", request.app.state.settings.identity_rate_limit)
     response.headers["Cache-Control"] = "no-store"
     return issue_identity(request.app.state.repository)
 

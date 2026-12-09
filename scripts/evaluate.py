@@ -10,11 +10,19 @@ from scripts.scenarios import FAKE_ANSWERS, SEEDS, TRUTH
 from scripts.seed import OUTPUT, SeedReceipt, output_path, seed, session
 
 
+class DemoHTTPError(RuntimeError):
+    """A failed demo request with only its public HTTP status."""
+
+    def __init__(self, resource: str, status: int) -> None:
+        super().__init__(f"Demo request to {resource} returned HTTP {status}.")
+        self.status = status
+
+
 def result(client: TestClient, path: str, owner: SeedReceipt, method: str = "GET", **kwargs: Any) -> Any:
     """Read a successful API response without logging any private payload."""
     response = client.request(method, path, headers=owner.headers, **kwargs)
     if not response.is_success:
-        raise RuntimeError(f"Demo request to {path.split('/')[1]} returned HTTP {response.status_code}.")
+        raise DemoHTTPError(path.split("/")[1], response.status_code)
     return response.json()
 
 
@@ -42,7 +50,7 @@ def evaluate(client: TestClient, receipts: dict[str, SeedReceipt], *, live: bool
     """Compare ranked matches to labels and score fake claimant rejection."""
     seeds = {spec.key: spec for spec in SEEDS}
     found_keys = {receipt.item_id: key for key, receipt in receipts.items() if key.startswith("F")}
-    correct_top = predicted = false_matches = fake_attempts = rejected = confirmed = 0
+    correct_top = predicted = false_matches = fake_attempts = rejected = confirmed = verification_errors = 0
     evaluated = []
     for key, owner in receipts.items():
         if not key.startswith("L"):
@@ -53,14 +61,22 @@ def evaluate(client: TestClient, receipts: dict[str, SeedReceipt], *, live: bool
         correct_top += (predicted_keys[0] if predicted_keys else None) == expected
         predicted += len(predicted_keys)
         false_matches += sum(found != expected for found in predicted_keys)
-        evaluated.append({"report": key, "expected": expected, "predictions": predicted_keys})
+        outcome = {"report": key, "expected": expected, "predictions": predicted_keys}
+        evaluated.append(outcome)
         if expected is None or expected not in predicted_keys:
             continue
         candidate = candidates[predicted_keys.index(expected)]
-        cycle = claim_cycle(
-            client, candidate, owner, receipts[expected],
-            FAKE_ANSWERS[fake_attempts % len(FAKE_ANSWERS)], list(seeds[expected].clues),
-        )
+        try:
+            cycle = claim_cycle(
+                client, candidate, owner, receipts[expected],
+                FAKE_ANSWERS[fake_attempts % len(FAKE_ANSWERS)], list(seeds[expected].clues),
+            )
+        except DemoHTTPError as exc:
+            if not live:
+                raise
+            verification_errors += 1
+            outcome["verification_error"] = exc.status
+            continue
         fake_attempts += 1
         rejected += not cycle["fake_attempt"]["passed"]
         confirmed += cycle["pickup"] is not None
@@ -75,6 +91,7 @@ def evaluate(client: TestClient, receipts: dict[str, SeedReceipt], *, live: bool
         "fake_attempts": fake_attempts,
         "rejected_fake_attempts": rejected,
         "completed_pickups": confirmed,
+        "verification_errors": verification_errors,
         "match_accuracy": correct_top / len(evaluated),
         "false_match_rate": false_matches / predicted if predicted else None,
         "fake_claimer_rejection_rate": rejected / fake_attempts if fake_attempts else None,
@@ -94,7 +111,8 @@ def report(metrics: dict) -> str:
         f"| Top-1 match accuracy | {ratio(metrics['match_accuracy'])} | {metrics['lost_reports']} lost reports, including correct no-match cases |\n"
         f"| False-match rate | {ratio(metrics['false_match_rate'])} | {metrics['predicted_pairs']} returned pairs |\n"
         f"| Fake-claimer rejection rate | {ratio(metrics['fake_claimer_rejection_rate'])} | {metrics['fake_attempts']} fake attempts on returned true pairs |\n"
-        f"| Completed pickups | {metrics['completed_pickups']} | {metrics['labeled_pairs']} labeled pairs |\n\n"
+        f"| Completed pickups | {metrics['completed_pickups']} | {metrics['labeled_pairs']} labeled pairs |\n"
+        f"| Verification runs with HTTP errors | {metrics['verification_errors']} | returned true pairs |\n\n"
         "Mock mode uses deterministic word overlap and clue matching. These results measure "
         "the synthetic workflow. Live Gemini performance requires a live evaluation.\n"
     )

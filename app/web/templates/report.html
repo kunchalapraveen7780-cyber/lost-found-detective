@@ -2,7 +2,8 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <p class="lead">Add a photo, describe the item, and mark where and when it was {{ kind }}.</p>
-<form id="report-form" class="layout" action="/{{ kind }}" method="post" enctype="multipart/form-data" novalidate>
+<form id="report-form" class="layout" action="/{{ kind }}" method="post" enctype="multipart/form-data"
+      data-max-image-bytes="{{ max_image_bytes }}" data-image-limit="{{ image_limit }}" novalidate>
   <section class="panel form-stack" aria-labelledby="details-title">
     <h2 id="details-title">Item details</h2>
     <div>
@@ -13,7 +14,7 @@
     <div>
       <label for="image">Photo</label>
       <input type="file" id="image" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required aria-describedby="image-help">
-      <p class="help" id="image-help">JPEG or PNG up to 5 MiB with the item clearly visible.</p>
+      <p class="help" id="image-help">JPEG or PNG up to {{ image_limit }} with the item clearly visible.</p>
     </div>
     <div>
       <label for="occurred_at">Date and time {{ kind }}</label>

@@ -48,7 +48,7 @@ async function api(path, { method = "GET", form, json } = {}) {
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    let message = response.status === 413 ? "The photo exceeds the 5 MiB limit." : "Try again in a moment.";
+    let message = response.status === 413 ? "The upload exceeds the size limit." : "Try again in a moment.";
     if (typeof body?.detail === "string") message = body.detail;
     const error = new Error(message);
     error.status = response.status;
@@ -111,7 +111,9 @@ function reportPage() {
     result.replaceChildren();
     const issues = formIssues(form);
     const selected = byId("image").files[0];
-    if (selected?.size > 5 * 1024 * 1024) issues.push([byId("image"), "Choose an image up to 5 MiB."]);
+    if (selected?.size > Number(form.dataset.maxImageBytes)) {
+      issues.push([byId("image"), "Choose an image up to " + form.dataset.imageLimit + "."]);
+    }
     if (issues.length) return showErrors("", issues);
     const data = new FormData(form);
     data.set("occurred_at", new Date(data.get("occurred_at")).toISOString());

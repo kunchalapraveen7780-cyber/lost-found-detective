@@ -28,3 +28,13 @@ def authenticate(request: Request, *, optional: bool = False) -> UUID | None:
         if user is not None:
             return user
     raise HTTPException(401, "A valid account token is required.", headers={"WWW-Authenticate": "Bearer"})
+
+
+def limit_requests(request: Request, action: str, limit: int, user: UUID | None = None) -> None:
+    """Enforce an account or immediate-peer limit without storing a raw address."""
+    state = request.app.state
+    peer = request.client.host if request.client else "local"
+    key = user or sha256(peer.encode()).hexdigest()
+    window = state.settings.rate_window_seconds
+    if not state.verifications.consume_rate(key, action, limit, window):
+        raise HTTPException(429, "Too many requests. Try again later.", headers={"Retry-After": str(window)})

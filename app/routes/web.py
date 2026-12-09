@@ -62,6 +62,8 @@ def render_page(request: Request) -> Response:
             "map_id": settings.maps_map_id,
             "map_lat": settings.maps_center_latitude,
             "map_lon": settings.maps_center_longitude,
+            "max_image_bytes": settings.max_image_bytes,
+            "image_limit": f"{settings.max_image_bytes / (1024 * 1024):g} MiB",
             "navigation": [(url, label) for url, (_, label) in PAGES.items() if url != "/"],
         },
     )

@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/*.py[cod]
+**/*.sqlite3*
+data
+demo_output
+docs
+scripts
+tests

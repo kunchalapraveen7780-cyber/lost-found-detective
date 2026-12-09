@@ -46,13 +46,34 @@ class IntakeResult(PublicItemDetails):
     hidden_details: list[ItemDetail] = Field(max_length=10)
     sensitive_regions: list[SensitiveRegion] | None = Field(default=None, max_length=50)
 
+    def public_details(self) -> PublicItemDetails:
+        """Suppress public fields that duplicate known private clues."""
+        private = {_normalize_clue(detail) for detail in self.hidden_details} - {""}
+
+        def safe(value: str | None) -> str | None:
+            if value is None or any(clue in _normalize_clue(value) for clue in private):
+                return None
+            return value
+
+        return PublicItemDetails(
+            category=safe(self.category) or "unknown",
+            color=safe(self.color),
+            brand=safe(self.brand),
+            unique_marks=[mark for mark in self.unique_marks if safe(mark) is not None],
+        )
+
+
+def _normalize_clue(value: str) -> str:
+    """Compare clue text regardless of punctuation and case."""
+    return "".join(character for character in value.casefold() if character.isalnum())
+
 
 class SensitiveRegion(BaseModel):
     """A normalized rectangle in the image's displayed orientation."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["face", "id_number", "name", "card_number", "phone_number"]
+    kind: Literal["face", "id_number", "name", "card_number", "phone_number", "ownership_clue"]
     left: float = Field(ge=0, le=1)
     top: float = Field(ge=0, le=1)
     right: float = Field(ge=0, le=1)

@@ -153,3 +153,20 @@ def test_missing_key(
         )
     assert response.status_code == 503
     gemini_call.assert_not_called()
+
+
+def test_rate_limited_upload_and_generic_server_error(
+    settings: Settings, gemini_call: MagicMock, image_bytes: Callable[[str], bytes],
+) -> None:
+    """Limit uploads and keep an unexpected provider exception out of the response."""
+    limited = settings.model_copy(update={"submission_rate_limit": 1})
+    gemini_call.side_effect = RuntimeError("private upstream evidence")
+    with TestClient(create_app(limited), raise_server_exceptions=False) as client:
+        files = {"image": ("wallet.png", image_bytes("PNG"), "image/png")}
+        failed = client.post("/lost", data=FORM, files=files)
+        assert failed.status_code == 500
+        assert "private upstream evidence" not in failed.text
+        blocked = client.post("/lost", data=FORM, files=files)
+        assert blocked.status_code == 429
+        assert blocked.headers["Retry-After"] == str(settings.rate_window_seconds)
+    gemini_call.assert_called_once()
