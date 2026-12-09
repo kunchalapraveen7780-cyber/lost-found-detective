@@ -1,0 +1,111 @@
+"""Validate and process multipart lost and found submissions."""
+
+from io import BytesIO
+from pathlib import PurePath
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from PIL import Image
+from pydantic import AwareDatetime
+
+from app.agents.intake import IntakeAgent, IntakeError
+from app.db import ItemRepository
+from app.models import Description, FoundItem, ImageType, IntakeReceipt, Location, LostReport
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+IMAGE_TYPES: dict[str, ImageType] = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
+
+DescriptionField = Annotated[Description, Form(description="Describe the item and its visible features.")]
+LocationField = Annotated[Location, Form(description="Where the item was lost or found.")]
+TimestampField = Annotated[AwareDatetime, Form(description="Date and time of the event, with a timezone.")]
+ImageField = Annotated[UploadFile, File(description="A JPEG or PNG image up to 5 MB.")]
+
+router = APIRouter(tags=["Intake"])
+
+
+def validate_image(upload: UploadFile) -> tuple[bytes, ImageType]:
+    """Check the file size, extension, declared type, and decoded image."""
+    if upload.size is not None and upload.size > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Image exceeds the 5 MB limit.")
+    data = upload.file.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Image exceeds the 5 MB limit.")
+
+    image_type = IMAGE_TYPES.get(PurePath(upload.filename or "").suffix.lower())
+    if image_type is None or upload.content_type != image_type:
+        raise HTTPException(
+            415, "Upload a JPEG or PNG image with the matching file extension and content type."
+        )
+
+    expected_format = "JPEG" if image_type == "image/jpeg" else "PNG"
+    try:
+        with Image.open(BytesIO(data), formats=[expected_format]) as image:
+            if image.width * image.height > MAX_IMAGE_PIXELS:
+                raise HTTPException(422, "Image exceeds the 20 megapixel limit.")
+            image.load()
+    except Image.DecompressionBombError as exc:
+        raise HTTPException(422, "Image exceeds the 20 megapixel limit.") from exc
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise HTTPException(415, "Upload a valid JPEG or PNG image.") from exc
+    return data, image_type
+
+
+def _submit(
+    record_type: type[LostReport] | type[FoundItem],
+    request: Request,
+    description: Description,
+    location: Location,
+    occurred_at: AwareDatetime,
+    image: UploadFile,
+) -> IntakeReceipt:
+    """Analyze and store one validated submission."""
+    data, image_type = validate_image(image)
+    agent: IntakeAgent | None = request.app.state.intake_agent
+    if agent is None:
+        raise HTTPException(503, "Image analysis is unavailable. Try again later.")
+    try:
+        details = agent.analyze(data, image_type, description)
+    except IntakeError as exc:
+        raise HTTPException(502, "Image analysis failed. Try again later.") from exc
+
+    record = record_type(
+        description=description,
+        location=location,
+        occurred_at=occurred_at,
+        image_type=image_type,
+        details=details,
+    )
+    repository: ItemRepository = request.app.state.repository
+    repository.save(record, data)
+    return IntakeReceipt(
+        id=record.id, kind=record.kind, received_at=record.received_at, details=details
+    )
+
+
+@router.post("/lost", status_code=status.HTTP_201_CREATED)
+def report_lost(
+    request: Request,
+    description: DescriptionField,
+    location: LocationField,
+    occurred_at: TimestampField,
+    image: ImageField,
+) -> IntakeReceipt:
+    """Submit a report for an item you lost."""
+    return _submit(LostReport, request, description, location, occurred_at, image)
+
+
+@router.post("/found", status_code=status.HTTP_201_CREATED)
+def report_found(
+    request: Request,
+    description: DescriptionField,
+    location: LocationField,
+    occurred_at: TimestampField,
+    image: ImageField,
+) -> IntakeReceipt:
+    """Submit a report for an item you found."""
+    return _submit(FoundItem, request, description, location, occurred_at, image)

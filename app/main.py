@@ -1,0 +1,56 @@
+"""FastAPI entry point and application lifecycle."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from google import genai
+from google.genai.types import HttpOptions
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
+
+from app.agents.intake import IntakeAgent
+from app.config import Settings
+from app.db import SQLiteItemRepository
+from app.routes.submissions import MAX_IMAGE_BYTES, router
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build an application with one Gemini client and a SQLite repository."""
+    settings = settings if settings is not None else Settings()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        """Initialize storage and release the Gemini client on shutdown."""
+        application.state.repository = SQLiteItemRepository(settings.database_path)
+        configured_key = settings.gemini_api_key
+        key = configured_key.get_secret_value().strip() if configured_key else ""
+        application.state.intake_agent = None
+        if not key:
+            yield
+            return
+        with genai.Client(
+            api_key=key, vertexai=False, http_options=HttpOptions(timeout=30_000)
+        ) as client:
+            application.state.intake_agent = IntakeAgent(client, settings.gemini_model)
+            yield
+
+    application = FastAPI(title="Lost & Found Detective", lifespan=lifespan)
+    # Leave room for the form fields and multipart framing around the image.
+    application.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_IMAGE_BYTES + 64 * 1024)
+    application.include_router(router)
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        """Identify invalid fields without echoing submitted data."""
+        detail = [
+            {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
+            for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": detail})
+
+    return application
+
+
+app = create_app()
